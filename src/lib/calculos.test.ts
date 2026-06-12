@@ -1,0 +1,221 @@
+import { describe, it, expect } from "vitest";
+import {
+  calcularMesesAtividade,
+  calcularRBT12Proporcional,
+  identificarFaixa,
+  calcularAliquotaEfetiva,
+  calcularDASBruto,
+  calcularDASAjustado,
+  calcularProLabore,
+  calcularFuncionarios,
+  calcularReparticao,
+  parametros,
+  getTabelaAnexo,
+} from "./calculos";
+
+describe("calcularMesesAtividade", () => {
+  it("retorna 12 quando empresa tem mais de 12 meses", () => {
+    expect(calcularMesesAtividade("2020-01", "2025-06")).toBe(12);
+  });
+  it("retorna meses corretos para empresa nova", () => {
+    expect(calcularMesesAtividade("2025-01", "2025-06")).toBe(6);
+  });
+  it("retorna 1 para o mesmo mês de início", () => {
+    expect(calcularMesesAtividade("2025-06", "2025-06")).toBe(1);
+  });
+});
+
+describe("calcularRBT12Proporcional", () => {
+  it("não proporcionaliza para 12 meses", () => {
+    expect(calcularRBT12Proporcional(120000, 12)).toBe(120000);
+  });
+  it("proporcionaliza para 6 meses", () => {
+    expect(calcularRBT12Proporcional(60000, 6)).toBe(120000);
+  });
+  it("proporcionaliza para 3 meses", () => {
+    expect(calcularRBT12Proporcional(30000, 3)).toBeCloseTo(120000, 2);
+  });
+  it("retorna 0 para meses zero", () => {
+    expect(calcularRBT12Proporcional(60000, 0)).toBe(0);
+  });
+});
+
+describe("identificarFaixa", () => {
+  it("identifica faixa 1 do Anexo I (R$ 0)", () => {
+    const f = identificarFaixa(0, "I");
+    expect(f?.faixa).toBe(1);
+  });
+  it("identifica faixa 1 do Anexo I (R$ 100.000)", () => {
+    const f = identificarFaixa(100000, "I");
+    expect(f?.faixa).toBe(1);
+  });
+  it("identifica faixa 2 do Anexo I (R$ 200.000)", () => {
+    const f = identificarFaixa(200000, "I");
+    expect(f?.faixa).toBe(2);
+  });
+  it("identifica faixa 3 do Anexo I (R$ 500.000)", () => {
+    const f = identificarFaixa(500000, "I");
+    expect(f?.faixa).toBe(3);
+  });
+  it("identifica faixa 6 do Anexo I (R$ 4.000.000)", () => {
+    const f = identificarFaixa(4000000, "I");
+    expect(f?.faixa).toBe(6);
+  });
+  it("funciona para Anexo III", () => {
+    const f = identificarFaixa(300000, "III");
+    expect(f?.faixa).toBe(2);
+  });
+  it("funciona para Anexo IV", () => {
+    const f = identificarFaixa(800000, "IV");
+    expect(f?.faixa).toBe(4);
+  });
+});
+
+describe("calcularAliquotaEfetiva", () => {
+  it("aliquota 4% para faixa 1 do Anexo I (exata)", () => {
+    const faixa = getTabelaAnexo("I")[0];
+    const aliq = calcularAliquotaEfetiva(100000, faixa);
+    expect(aliq).toBeCloseTo(0.04, 6);
+  });
+  it("retorna 0 para RBT12 igual a zero", () => {
+    const faixa = getTabelaAnexo("I")[0];
+    expect(calcularAliquotaEfetiva(0, faixa)).toBe(0);
+  });
+  it("aliquota efetiva faixa 2 Anexo I com R$ 300.000", () => {
+    const faixa = getTabelaAnexo("I")[1];
+    const aliq = calcularAliquotaEfetiva(300000, faixa);
+    // (300000 * 0.073 - 5940) / 300000 = (21900 - 5940) / 300000 = 15960/300000
+    expect(aliq).toBeCloseTo(15960 / 300000, 6);
+  });
+});
+
+describe("calcularDASBruto", () => {
+  it("DAS = aliquota * faturamento", () => {
+    expect(calcularDASBruto(0.04, 50000)).toBeCloseTo(2000, 2);
+  });
+  it("DAS zero se faturamento zero", () => {
+    expect(calcularDASBruto(0.04, 0)).toBe(0);
+  });
+});
+
+describe("calcularDASAjustado", () => {
+  const reparticao = {
+    irpj: 100,
+    csll: 50,
+    cofins: 200,
+    pis: 50,
+    cpp: 300,
+    icms: 150,
+    iss: 100,
+    ipi: 0,
+    total: 950,
+  };
+
+  it("sem deduções retorna DAS bruto", () => {
+    const r = calcularDASAjustado(1000, reparticao, false, false);
+    expect(r.dasAjustado).toBe(1000);
+  });
+  it("deduz PIS+COFINS quando ativo", () => {
+    const r = calcularDASAjustado(1000, reparticao, true, false);
+    expect(r.deducaoPisCofins).toBe(250);
+    expect(r.dasAjustado).toBe(750);
+  });
+  it("deduz ICMS+ISS quando ativo", () => {
+    const r = calcularDASAjustado(1000, reparticao, false, true);
+    expect(r.deducaoIcmsIss).toBe(250);
+    expect(r.dasAjustado).toBe(750);
+  });
+  it("deduz ambos quando ambos ativos", () => {
+    const r = calcularDASAjustado(1000, reparticao, true, true);
+    expect(r.dasAjustado).toBe(500);
+  });
+  it("DAS ajustado não fica negativo", () => {
+    const r = calcularDASAjustado(100, reparticao, true, true);
+    expect(r.dasAjustado).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("calcularProLabore", () => {
+  it("retorna zeros quando não paga pró-labore", () => {
+    const r = calcularProLabore(5000, false, "I");
+    expect(r.inssDoSocio).toBe(0);
+    expect(r.cppPatronal).toBe(0);
+    expect(r.prolaboreLiquido).toBe(0);
+  });
+  it("INSS = 11% sobre pró-labore dentro do teto", () => {
+    const r = calcularProLabore(5000, true, "I");
+    expect(r.inssDoSocio).toBeCloseTo(5000 * 0.11, 2);
+  });
+  it("INSS respeita piso (salário mínimo)", () => {
+    const r = calcularProLabore(500, true, "I");
+    expect(r.inssDoSocio).toBeCloseTo(parametros.salarioMinimo * 0.11, 2);
+  });
+  it("INSS respeita teto", () => {
+    const r = calcularProLabore(100000, true, "I");
+    expect(r.inssDoSocio).toBeCloseTo(parametros.tetoINSS * 0.11, 2);
+  });
+  it("CPP patronal 20% apenas no Anexo IV", () => {
+    const rIV = calcularProLabore(5000, true, "IV");
+    expect(rIV.cppPatronal).toBeCloseTo(5000 * 0.2, 2);
+    const rI = calcularProLabore(5000, true, "I");
+    expect(rI.cppPatronal).toBe(0);
+    const rIII = calcularProLabore(5000, true, "III");
+    expect(rIII.cppPatronal).toBe(0);
+    const rV = calcularProLabore(5000, true, "V");
+    expect(rV.cppPatronal).toBe(0);
+  });
+  it("pró-labore líquido = pró-labore - INSS", () => {
+    const r = calcularProLabore(5000, true, "I");
+    expect(r.prolaboreLiquido).toBeCloseTo(5000 - 5000 * 0.11, 2);
+  });
+});
+
+describe("calcularFuncionarios", () => {
+  it("retorna zeros quando sem funcionários", () => {
+    const r = calcularFuncionarios(10000, false, "I");
+    expect(r.fgts).toBe(0);
+    expect(r.cppPatronal).toBe(0);
+    expect(r.totalEncargos).toBe(0);
+  });
+  it("FGTS 8% em qualquer anexo com funcionários", () => {
+    const r = calcularFuncionarios(10000, true, "I");
+    expect(r.fgts).toBeCloseTo(800, 2);
+  });
+  it("CPP patronal apenas no Anexo IV", () => {
+    const rIV = calcularFuncionarios(10000, true, "IV");
+    expect(rIV.cppPatronal).toBeCloseTo(2000, 2);
+    const rII = calcularFuncionarios(10000, true, "II");
+    expect(rII.cppPatronal).toBe(0);
+  });
+  it("RAT + Outras Entidades apenas no Anexo IV", () => {
+    const rIV = calcularFuncionarios(10000, true, "IV");
+    expect(rIV.ratOutrasEntidades).toBeCloseTo(
+      10000 * (parametros.rat + parametros.outrasEntidades),
+      2
+    );
+    const rIII = calcularFuncionarios(10000, true, "III");
+    expect(rIII.ratOutrasEntidades).toBe(0);
+  });
+  it("total de encargos Anexo IV inclui FGTS + CPP + RAT", () => {
+    const r = calcularFuncionarios(10000, true, "IV");
+    expect(r.totalEncargos).toBeCloseTo(r.fgts + r.cppPatronal + r.ratOutrasEntidades, 2);
+  });
+});
+
+describe("calcularReparticao", () => {
+  it("soma dos percentuais da faixa bate com 100%", () => {
+    for (const anexo of ["I", "II", "III", "IV", "V"] as const) {
+      const tabela = getTabelaAnexo(anexo);
+      for (const faixa of tabela) {
+        const soma =
+          faixa.irpj + faixa.csll + faixa.cofins + faixa.pis + faixa.cpp + faixa.icms + faixa.iss + faixa.ipi;
+        expect(soma).toBeCloseTo(1, 4);
+      }
+    }
+  });
+  it("total da repartição bate com DAS bruto", () => {
+    const faixa = getTabelaAnexo("I")[0];
+    const r = calcularReparticao(1000, faixa);
+    expect(r.total).toBeCloseTo(1000, 2);
+  });
+});
