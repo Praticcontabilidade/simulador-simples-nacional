@@ -7,6 +7,7 @@ const anoMesAnterior = new Date(mesAtual.getFullYear(), mesAtual.getMonth() - 1,
 const dataInicioDefault = `${anoMesAnterior.getFullYear()}-${String(anoMesAnterior.getMonth() + 1).padStart(2, "0")}`;
 
 export interface SimuladorState {
+  nomeEmpresa: string;
   anexo: Anexo;
   dataInicio: string;
   mesReferencia: string;
@@ -23,6 +24,7 @@ export interface SimuladorState {
 }
 
 const initialState: SimuladorState = {
+  nomeEmpresa: "",
   anexo: "I",
   dataInicio: dataInicioDefault,
   mesReferencia: mesAtualStr,
@@ -42,9 +44,7 @@ export function useSimulador() {
   const [state, setState] = useState<SimuladorState>(initialState);
 
   const resultado: ResultadoCalculo = useMemo(() => {
-    const inputs: InputsCalculo = {
-      ...state,
-    };
+    const inputs: InputsCalculo = { ...state };
     return calcularTudo(inputs);
   }, [state]);
 
@@ -60,5 +60,9 @@ export function useSimulador() {
     });
   }
 
-  return { state, resultado, update, updateFaturamento12 };
+  function carregarEstado(novoState: SimuladorState) {
+    setState(novoState);
+  }
+
+  return { state, resultado, update, updateFaturamento12, carregarEstado };
 }

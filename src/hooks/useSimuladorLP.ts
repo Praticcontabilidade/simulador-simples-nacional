@@ -37,5 +37,9 @@ export function useSimuladorLP(simState: SimuladorState) {
     setStateLP((prev) => ({ ...prev, [key]: value }));
   }
 
-  return { stateLP, resultadoLP, updateLP };
+  function carregarEstadoLP(novo: StateLP) {
+    setStateLP(novo);
+  }
+
+  return { stateLP, resultadoLP, updateLP, carregarEstadoLP };
 }
