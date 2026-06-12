@@ -1,0 +1,58 @@
+{
+  "atividades": {
+    "comercioIndustria": {
+      "label": "Comércio / Indústria (revenda de mercadorias, fabricação)",
+      "presuncaoIRPJ": 0.08,
+      "presuncaoCSLL": 0.12
+    },
+    "servicosGeral": {
+      "label": "Serviços em geral (consultoria, TI, serviços profissionais)",
+      "presuncaoIRPJ": 0.32,
+      "presuncaoCSLL": 0.32
+    },
+    "transportePassageiros": {
+      "label": "Transporte de passageiros",
+      "presuncaoIRPJ": 0.16,
+      "presuncaoCSLL": 0.12
+    },
+    "transporteCargas": {
+      "label": "Transporte de cargas",
+      "presuncaoIRPJ": 0.08,
+      "presuncaoCSLL": 0.12
+    },
+    "revendaCombustiveis": {
+      "label": "Revenda de combustíveis",
+      "presuncaoIRPJ": 0.016,
+      "presuncaoCSLL": 0.12
+    },
+    "servicosHospitalares": {
+      "label": "Serviços hospitalares e assemelhados",
+      "presuncaoIRPJ": 0.08,
+      "presuncaoCSLL": 0.12
+    }
+  },
+  "irpj": {
+    "aliquota": 0.15,
+    "adicional": 0.10,
+    "limiteMensalAdicional": 20000,
+    "observacao": "Adicional de 10% incide sobre a parcela da BASE DE CALCULO (lucro presumido) que exceder R$ 20.000/mês (equivalente a R$ 60.000/trimestre)."
+  },
+  "csll": {
+    "aliquota": 0.09
+  },
+  "pisCumulativo": 0.0065,
+  "cofinsCumulativo": 0.03,
+  "encargosFolhaEProlabore": {
+    "cppPatronal": 0.20,
+    "rat": 0.02,
+    "outrasEntidades": 0.058,
+    "fgts": 0.08,
+    "observacao": "No Lucro Presumido NAO ha o benefício do Simples Nacional de CPP incluída em alíquota única: CPP patronal (20%) + RAT + Outras Entidades incidem sempre sobre pró-labore e folha, além do FGTS sobre a folha."
+  },
+  "observacoesGerais": [
+    "ICMS e ISS sao apurados separadamente conforme alíquota do estado/município e tipo de atividade; nao fazem parte do calculo de IRPJ/CSLL/PIS/COFINS do Lucro Presumido. No simulador, devem ser informados pelo usuário como % sobre o faturamento.",
+    "A Lei Complementar 224/2025 introduziu um acréscimo de 10% nos percentuais de presunção (IRPJ e CSLL) sobre a parcela da receita BRUTA TRIMESTRAL que exceder R$ 1.250.000 (~R$ 416.666,67/mes). Essa regra esta sujeita a contestacao judicial (liminares concedidas em 2026). Pode ser implementada como ajuste opcional/avancado, claramente identificado como 'regra LC 224/2025 - sujeita a liminares'.",
+    "PIS e COFINS no Lucro Presumido sao cumulativos (sem aproveitamento de créditos), calculados diretamente sobre o faturamento mensal: 0,65% e 3%, respectivamente.",
+    "Apuracao oficial de IRPJ/CSLL e trimestral, mas para fins de comparacao mensal com o Simples Nacional, pode-se aplicar a logica trimestral dividindo por 3 (ex: limite de R$ 60.000/trimestre = R$ 20.000/mes para o adicional de IRPJ)."
+  ]
+}

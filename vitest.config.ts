@@ -12,6 +12,10 @@ export default defineConfig({
         __dirname,
         "tabelas-simples-nacional.json"
       ),
+      "../../parametros-lucro-presumido.json": resolve(
+        __dirname,
+        "parametros-lucro-presumido.json"
+      ),
     },
   },
 });
