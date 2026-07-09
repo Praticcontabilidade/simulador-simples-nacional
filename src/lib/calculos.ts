@@ -284,6 +284,23 @@ export function calcularFatorR(
   return { fatorR, enquadramento };
 }
 
+/**
+ * Crescimento médio mensal composto (CAGR) dos últimos `janela` meses da
+ * série. Retorna fração (0.05 = 5% a.m.) ou null se não for calculável
+ * (valores zerados nas pontas ou janela insuficiente).
+ */
+export function calcularCrescimentoMedioMensal(
+  valores: number[],
+  janela: number
+): number | null {
+  if (janela < 2 || valores.length < janela) return null;
+  const recorte = valores.slice(-janela);
+  const primeiro = recorte[0];
+  const ultimo = recorte[recorte.length - 1];
+  if (primeiro <= 0 || ultimo <= 0) return null;
+  return Math.pow(ultimo / primeiro, 1 / (janela - 1)) - 1;
+}
+
 export interface MesProjetado {
   competencia: string;
   faturamento: number;

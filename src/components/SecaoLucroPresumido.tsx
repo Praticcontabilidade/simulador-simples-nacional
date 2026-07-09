@@ -51,7 +51,14 @@ export function SecaoLucroPresumido({ stateLP, simState, resultado, updateLP }: 
           <label className="text-sm font-medium text-gray-700 sm:w-64 shrink-0">Tipo de atividade</label>
           <select
             value={stateLP.atividade}
-            onChange={(e) => updateLP("atividade", e.target.value as AtividadeLP)}
+            onChange={(e) => {
+              const nova = e.target.value as AtividadeLP;
+              updateLP("atividade", nova);
+              // ISS padrão de 5% ao mudar para atividade de serviços (editável)
+              if (atividadeIncideISS(nova) && stateLP.aliquotaISSPct === 0) {
+                updateLP("aliquotaISSPct", 5);
+              }
+            }}
             className="flex-1 border border-gray-300 rounded px-3 py-1.5 text-sm bg-yellow-50 focus:outline-none focus:ring-2 focus:ring-purple-400"
           >
             {Object.entries(parametrosLP.atividades).map(([key, atv]) => (

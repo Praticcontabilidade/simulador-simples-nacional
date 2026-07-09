@@ -12,7 +12,7 @@ export interface StateLP {
 const initialStateLP: StateLP = {
   atividade: "servicosGeral",
   aliquotaICMSPct: 0,
-  aliquotaISSPct: 0,
+  aliquotaISSPct: 5, // padrão 5% para atividades de serviços (editável)
 };
 
 export function useSimuladorLP(simState: SimuladorState) {

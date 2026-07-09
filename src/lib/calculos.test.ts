@@ -12,6 +12,7 @@ import {
   calcularBaseFatorRAuto,
   calcularINSSFuncionarios,
   calcularProLaboreSocios,
+  calcularCrescimentoMedioMensal,
   projetarAnual,
   verificarLimites,
   parametros,
@@ -300,6 +301,37 @@ describe("verificarLimites", () => {
   });
   it("excedido acima de R$ 4,8mi", () => {
     expect(verificarLimites(5_000_000).nivel).toBe("excedido");
+  });
+});
+
+describe("calcularCrescimentoMedioMensal", () => {
+  it("crescimento composto de 10% ao mês em 6 meses", () => {
+    // série: 100, 110, 121, ... crescimento 10% a.m.
+    const serie = Array.from({ length: 12 }, (_, i) => 100 * Math.pow(1.1, i));
+    const c6 = calcularCrescimentoMedioMensal(serie, 6);
+    expect(c6).not.toBeNull();
+    expect(c6! * 100).toBeCloseTo(10, 4);
+  });
+  it("crescimento em 12 meses", () => {
+    const serie = Array.from({ length: 12 }, (_, i) => 100 * Math.pow(1.05, i));
+    const c12 = calcularCrescimentoMedioMensal(serie, 12);
+    expect(c12! * 100).toBeCloseTo(5, 4);
+  });
+  it("série estável retorna 0%", () => {
+    const c = calcularCrescimentoMedioMensal(Array(12).fill(50000), 6);
+    expect(c).toBeCloseTo(0, 6);
+  });
+  it("crescimento negativo (queda)", () => {
+    const serie = Array.from({ length: 12 }, (_, i) => 100 * Math.pow(0.95, i));
+    const c = calcularCrescimentoMedioMensal(serie, 12);
+    expect(c! * 100).toBeCloseTo(-5, 4);
+  });
+  it("retorna null com valores zerados nas pontas", () => {
+    const serie = [0, ...Array(11).fill(100)];
+    expect(calcularCrescimentoMedioMensal(serie, 12)).toBeNull();
+  });
+  it("retorna null com janela maior que a série", () => {
+    expect(calcularCrescimentoMedioMensal([100, 110], 6)).toBeNull();
   });
 });
 

@@ -21,6 +21,7 @@ import { TelaHistorico } from "./components/TelaHistorico";
 import { ModoApresentacao } from "./components/ModoApresentacao";
 import { Toast } from "./components/Toast";
 import { parsePGDAS } from "./lib/importarPGDAS";
+import { parseFolha } from "./lib/importarFolha";
 import type { SimulacaoSalva } from "./lib/historico";
 
 type Tela = "simulador" | "historico" | "apresentacao";
@@ -39,7 +40,9 @@ export default function App() {
   const [modalSalvarAberto, setModalSalvarAberto] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [importando, setImportando] = useState(false);
+  const [importandoFolha, setImportandoFolha] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputFolhaRef = useRef<HTMLInputElement>(null);
 
   const mostrarToast = useCallback((mensagem: string, tipo: "sucesso" | "erro" = "sucesso") => {
     setToast({ mensagem, tipo });
@@ -104,6 +107,47 @@ export default function App() {
     }
   }
 
+  async function handleImportarFolha(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setImportandoFolha(true);
+    try {
+      const { extrairTextoPDF } = await import("./lib/extrairTextoPDF");
+      const texto = await extrairTextoPDF(file);
+      const dados = parseFolha(texto);
+
+      const campos: Partial<SimuladorState> = {};
+      if (dados.socios.length > 0) {
+        campos.pagaProLabore = true;
+        campos.socios = dados.socios;
+      }
+      if (dados.qtdFuncionarios > 0) {
+        campos.temFuncionarios = true;
+        campos.qtdFuncionarios = dados.qtdFuncionarios;
+        if (dados.folhaPagamento !== null) campos.folhaPagamento = dados.folhaPagamento;
+      }
+
+      if (Object.keys(campos).length === 0) {
+        mostrarToast("Não foi possível ler dados do PDF. Verifique se é o Extrato Mensal da folha (Domínio).", "erro");
+      } else {
+        aplicarImportacao(campos);
+        const partes: string[] = [];
+        if (dados.socios.length > 0) partes.push(`${dados.socios.length} sócio(s)`);
+        if (dados.qtdFuncionarios > 0) partes.push(`${dados.qtdFuncionarios} funcionário(s)`);
+        const msg =
+          dados.avisos.length > 0
+            ? `Folha importada com avisos: ${dados.avisos[0]}`
+            : `Folha importada: ${partes.join(" e ")}.`;
+        mostrarToast(msg, dados.avisos.length > 0 ? "erro" : "sucesso");
+      }
+    } catch {
+      mostrarToast("Erro ao ler o PDF da folha. Verifique o arquivo e tente novamente.", "erro");
+    } finally {
+      setImportandoFolha(false);
+    }
+  }
+
   if (tela === "historico") {
     return (
       <>
@@ -150,14 +194,30 @@ export default function App() {
                 onChange={handleImportarPDF}
                 className="hidden"
               />
+              <input
+                ref={fileInputFolhaRef}
+                type="file"
+                accept="application/pdf"
+                onChange={handleImportarFolha}
+                className="hidden"
+              />
               <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={importando}
                 title="Importar declaração PGDAS-D (PDF)"
-                className="flex items-center gap-1.5 bg-blue-800 hover:bg-blue-700 text-white text-sm px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 bg-blue-800 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
               >
-                <FileUp size={16} />
-                <span className="hidden sm:inline">{importando ? "Lendo PDF..." : "Importar PDF"}</span>
+                <FileUp size={15} />
+                <span className="hidden sm:inline">{importando ? "Lendo PDF..." : "Importar PGDASD PDF"}</span>
+              </button>
+              <button
+                onClick={() => fileInputFolhaRef.current?.click()}
+                disabled={importandoFolha}
+                title="Importar Extrato Mensal da folha de pagamento (Domínio)"
+                className="flex items-center gap-1.5 bg-blue-800 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <FileUp size={15} />
+                <span className="hidden sm:inline">{importandoFolha ? "Lendo PDF..." : "Importar FolPag"}</span>
               </button>
               <button
                 onClick={() => setTela("apresentacao")}
@@ -215,6 +275,7 @@ export default function App() {
           resultado={resultado}
           updateFaturamento12={updateFaturamento12}
           updateFaturamento12Todos={updateFaturamento12Todos}
+          update={update}
         />
         <SecaoFaturamentoMes state={state} update={update} />
         <SecaoEnquadramento resultado={resultado} />

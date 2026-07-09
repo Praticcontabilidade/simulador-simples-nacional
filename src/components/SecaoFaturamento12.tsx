@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { TrendingUp } from "lucide-react";
 import { Section, InputMoney, Toggle, fmt } from "./ui";
+import { calcularCrescimentoMedioMensal } from "../lib/calculos";
 import type { SimuladorState } from "../hooks/useSimulador";
 
 interface Props {
@@ -7,6 +9,7 @@ interface Props {
   resultado: { rbt12: number; rbt12Proporcional: number; rbt12Considerado: number; faturamentoMedioMensal: number; mesesAtividade: number };
   updateFaturamento12: (index: number, value: number) => void;
   updateFaturamento12Todos: (value: number) => void;
+  update: <K extends keyof SimuladorState>(key: K, value: SimuladorState[K]) => void;
 }
 
 function getLabelMes(mesReferencia: string, index: number): string {
@@ -16,9 +19,24 @@ function getLabelMes(mesReferencia: string, index: number): string {
   return d.toLocaleDateString("pt-BR", { month: "short", year: "numeric" });
 }
 
-export function SecaoFaturamento12({ state, resultado, updateFaturamento12, updateFaturamento12Todos }: Props) {
+export function SecaoFaturamento12({ state, resultado, updateFaturamento12, updateFaturamento12Todos, update }: Props) {
   const [modoFlat, setModoFlat] = useState(false);
   const [valorFlat, setValorFlat] = useState(0);
+
+  const crescimento6 = useMemo(
+    () => calcularCrescimentoMedioMensal(state.faturamento12Meses, 6),
+    [state.faturamento12Meses]
+  );
+  const crescimento12 = useMemo(
+    () => calcularCrescimentoMedioMensal(state.faturamento12Meses, 12),
+    [state.faturamento12Meses]
+  );
+
+  function fmtCrescimento(c: number | null): string {
+    if (c === null) return "—";
+    const pct = c * 100;
+    return `${pct >= 0 ? "+" : ""}${pct.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.`;
+  }
 
   function aplicarFlat(valor: number) {
     setValorFlat(valor);
@@ -77,6 +95,40 @@ export function SecaoFaturamento12({ state, resultado, updateFaturamento12, upda
         <div className="bg-green-100 rounded px-3 py-2 text-sm">
           <span className="text-gray-600">Faturamento médio mensal:</span>{" "}
           <span className="font-semibold text-green-800 font-mono">{fmt(resultado.faturamentoMedioMensal)}</span>
+        </div>
+      </div>
+
+      {/* Crescimento médio mensal */}
+      <div className="bg-blue-50 border border-blue-100 rounded px-3 py-2">
+        <p className="text-xs font-semibold text-blue-800 uppercase tracking-wide flex items-center gap-1 mb-2">
+          <TrendingUp size={13} />
+          Crescimento médio mensal do faturamento
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-gray-600">Últimos 6 meses: <strong className="font-mono text-blue-900">{fmtCrescimento(crescimento6)}</strong></span>
+            {crescimento6 !== null && (
+              <button
+                onClick={() => update("crescimentoPctMensal", Math.round(crescimento6 * 10000) / 100)}
+                className="text-xs bg-blue-700 hover:bg-blue-800 text-white px-2 py-1 rounded shrink-0"
+                title="Usar como critério da projeção anual (Seção 10)"
+              >
+                Usar na projeção
+              </button>
+            )}
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-gray-600">Últimos 12 meses: <strong className="font-mono text-blue-900">{fmtCrescimento(crescimento12)}</strong></span>
+            {crescimento12 !== null && (
+              <button
+                onClick={() => update("crescimentoPctMensal", Math.round(crescimento12 * 10000) / 100)}
+                className="text-xs bg-blue-700 hover:bg-blue-800 text-white px-2 py-1 rounded shrink-0"
+                title="Usar como critério da projeção anual (Seção 10)"
+              >
+                Usar na projeção
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </Section>
