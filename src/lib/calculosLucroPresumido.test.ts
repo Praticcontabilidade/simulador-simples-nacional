@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+﻿import { describe, it, expect } from "vitest";
 import {
   calcularImpostosLP,
   calcularProLaboreLP,
@@ -165,7 +165,7 @@ describe("calcularFuncionariosLP", () => {
   });
 });
 
-describe("calcularLucroPresumido (integração)", () => {
+describe("calcularLucroPresumido (integracao)", () => {
   it("carga tributaria efetiva calculada corretamente", () => {
     const r = calcularLucroPresumido({
       faturamentoMes: 50000,
@@ -173,7 +173,7 @@ describe("calcularLucroPresumido (integração)", () => {
       aliquotaICMSPct: 0,
       aliquotaISSPct: 3,
       pagaProLabore: true,
-      prolabore: 3000,
+      socios: [3000],
       temFuncionarios: false,
       folhaPagamento: 0,
       salarioMinimo: 1621,
@@ -189,7 +189,7 @@ describe("calcularLucroPresumido (integração)", () => {
       aliquotaICMSPct: 12,
       aliquotaISSPct: 0,
       pagaProLabore: true,
-      prolabore: 4000,
+      socios: [4000],
       temFuncionarios: true,
       folhaPagamento: 8000,
       salarioMinimo: 1621,
@@ -208,7 +208,7 @@ describe("calcularLucroPresumido (integração)", () => {
       aliquotaICMSPct: 0,
       aliquotaISSPct: 0,
       pagaProLabore: false,
-      prolabore: 0,
+      socios: [0],
       temFuncionarios: false,
       folhaPagamento: 0,
       salarioMinimo: 1621,

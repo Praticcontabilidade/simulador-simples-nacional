@@ -16,12 +16,13 @@ export interface SimuladorState {
   retencaoPisCofins: boolean;
   substituicaoIcmsIss: boolean;
   pagaProLabore: boolean;
-  prolabore: number;
+  socios: number[];
   temFuncionarios: boolean;
   qtdFuncionarios: number;
   folhaPagamento: number;
   folhaProLabore12: number;
   fatorRAuto: boolean;
+  crescimentoPctMensal: number;
 }
 
 const initialState: SimuladorState = {
@@ -34,12 +35,13 @@ const initialState: SimuladorState = {
   retencaoPisCofins: false,
   substituicaoIcmsIss: false,
   pagaProLabore: false,
-  prolabore: 0,
+  socios: [0],
   temFuncionarios: false,
   qtdFuncionarios: 0,
   folhaPagamento: 0,
   folhaProLabore12: 0,
   fatorRAuto: true,
+  crescimentoPctMensal: 0,
 };
 
 export function useSimulador() {
@@ -66,11 +68,51 @@ export function useSimulador() {
     setState((prev) => ({ ...prev, faturamento12Meses: Array(12).fill(value) }));
   }
 
-  function carregarEstado(novoState: SimuladorState) {
-    // Merge com defaults para compatibilidade com simulações salvas antes
-    // de novos campos existirem (ex: fatorRAuto)
-    setState({ ...initialState, ...novoState });
+  function updateSocio(index: number, value: number) {
+    setState((prev) => {
+      const novo = [...prev.socios];
+      novo[index] = value;
+      return { ...prev, socios: novo };
+    });
   }
 
-  return { state, resultado, update, updateFaturamento12, updateFaturamento12Todos, carregarEstado };
+  function adicionarSocio() {
+    setState((prev) => ({ ...prev, socios: [...prev.socios, 0] }));
+  }
+
+  function removerSocio(index: number) {
+    setState((prev) => {
+      const novo = prev.socios.filter((_, i) => i !== index);
+      return { ...prev, socios: novo.length > 0 ? novo : [0] };
+    });
+  }
+
+  function carregarEstado(novoState: Partial<SimuladorState> & { prolabore?: number }) {
+    // Merge com defaults para compatibilidade com simulações salvas antes
+    // de novos campos existirem; migra prolabore único para socios[]
+    const socios = Array.isArray(novoState.socios)
+      ? novoState.socios
+      : typeof novoState.prolabore === "number" && novoState.prolabore > 0
+        ? [novoState.prolabore]
+        : [0];
+    setState({ ...initialState, ...novoState, socios });
+  }
+
+  /** Preenche campos vindos de uma importação (PDF), mantendo o restante. */
+  function aplicarImportacao(campos: Partial<SimuladorState>) {
+    setState((prev) => ({ ...prev, ...campos }));
+  }
+
+  return {
+    state,
+    resultado,
+    update,
+    updateFaturamento12,
+    updateFaturamento12Todos,
+    updateSocio,
+    adicionarSocio,
+    removerSocio,
+    carregarEstado,
+    aplicarImportacao,
+  };
 }

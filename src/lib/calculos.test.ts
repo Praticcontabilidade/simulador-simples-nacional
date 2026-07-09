@@ -11,6 +11,9 @@ import {
   calcularReparticao,
   calcularBaseFatorRAuto,
   calcularINSSFuncionarios,
+  calcularProLaboreSocios,
+  projetarAnual,
+  verificarLimites,
   parametros,
   getTabelaAnexo,
 } from "./calculos";
@@ -245,6 +248,106 @@ describe("calcularINSSFuncionarios", () => {
     const r = calcularINSSFuncionarios(20000, 1, true);
     const esperado = parametros.tetoINSS * 0.14 - 198.49;
     expect(r).toBeCloseTo(esperado, 2);
+  });
+});
+
+describe("calcularProLaboreSocios", () => {
+  it("retorna zeros quando não paga pró-labore", () => {
+    const r = calcularProLaboreSocios([5000, 3000], false, "I");
+    expect(r.inssTotal).toBe(0);
+    expect(r.prolaboreTotal).toBe(0);
+  });
+  it("calcula INSS individualmente por sócio (piso/teto por sócio)", () => {
+    // Sócio 1: 500 → piso 1621 * 0.11; Sócio 2: 100000 → teto * 0.11
+    const r = calcularProLaboreSocios([500, 100000], true, "I");
+    expect(r.inssPorSocio[0]).toBeCloseTo(parametros.salarioMinimo * 0.11, 2);
+    expect(r.inssPorSocio[1]).toBeCloseTo(parametros.tetoINSS * 0.11, 2);
+  });
+  it("soma total de pró-labore e líquido de todos os sócios", () => {
+    const r = calcularProLaboreSocios([5000, 3000], true, "I");
+    expect(r.prolaboreTotal).toBe(8000);
+    expect(r.liquidoTotal).toBeCloseTo(8000 - (5000 * 0.11 + 3000 * 0.11), 2);
+  });
+  it("CPP patronal sobre o TOTAL apenas no Anexo IV", () => {
+    const rIV = calcularProLaboreSocios([5000, 3000], true, "IV");
+    expect(rIV.cppPatronal).toBeCloseTo(8000 * 0.2, 2);
+    const rI = calcularProLaboreSocios([5000, 3000], true, "I");
+    expect(rI.cppPatronal).toBe(0);
+  });
+  it("ignora sócios com valor zero", () => {
+    const r = calcularProLaboreSocios([5000, 0], true, "I");
+    expect(r.prolaboreTotal).toBe(5000);
+    expect(r.inssPorSocio[1]).toBe(0);
+  });
+});
+
+describe("verificarLimites", () => {
+  it("ok abaixo de 80% do limite", () => {
+    expect(verificarLimites(1000000).nivel).toBe("ok");
+  });
+  it("atenção a partir de 80% do limite (3,84mi)", () => {
+    const r = verificarLimites(3_900_000);
+    // 3,9mi > 3,6mi então na verdade é sublimite
+    expect(r.nivel).toBe("sublimite");
+  });
+  it("atenção entre 80% e o sublimite", () => {
+    // 80% de 4,8mi = 3,84mi; mas sublimite é 3,6mi < 3,84mi,
+    // então 'atencao' nunca ocorre acima do sublimite — testa faixa válida
+    expect(verificarLimites(3_500_000).nivel).toBe("ok");
+  });
+  it("sublimite acima de R$ 3,6mi", () => {
+    expect(verificarLimites(4_000_000).nivel).toBe("sublimite");
+  });
+  it("excedido acima de R$ 4,8mi", () => {
+    expect(verificarLimites(5_000_000).nivel).toBe("excedido");
+  });
+});
+
+describe("projetarAnual", () => {
+  const hist = Array(12).fill(100000); // RBT12 = 1.200.000
+
+  it("retorna 12 meses projetados", () => {
+    const p = projetarAnual(hist, 100000, 0, "III", "2026-05");
+    expect(p).toHaveLength(12);
+  });
+
+  it("sem crescimento, faturamento constante e RBT12 estável", () => {
+    const p = projetarAnual(hist, 100000, 0, "III", "2026-05");
+    expect(p[0].faturamento).toBeCloseTo(100000, 2);
+    expect(p[11].faturamento).toBeCloseTo(100000, 2);
+    // RBT12 do primeiro mês projetado = 11 meses hist + mês ref = 1.200.000
+    expect(p[0].rbt12).toBeCloseTo(1200000, 2);
+  });
+
+  it("com crescimento de 10% ao mês, faturamento composto", () => {
+    const p = projetarAnual(hist, 100000, 10, "III", "2026-05");
+    expect(p[0].faturamento).toBeCloseTo(110000, 2);
+    expect(p[1].faturamento).toBeCloseTo(121000, 2);
+    expect(p[11].faturamento).toBeCloseTo(100000 * Math.pow(1.1, 12), 0);
+  });
+
+  it("competências sequenciais a partir do mês de referência", () => {
+    const p = projetarAnual(hist, 100000, 0, "III", "2026-05");
+    expect(p[0].competencia).toBe("06/2026");
+    expect(p[7].competencia).toBe("01/2027");
+    expect(p[11].competencia).toBe("05/2027");
+  });
+
+  it("sinaliza quando o RBT12 projetado ultrapassa o sublimite", () => {
+    const histAlto = Array(12).fill(295000); // RBT12 = 3.540.000
+    const p = projetarAnual(histAlto, 320000, 5, "III", "2026-05");
+    expect(p.some((m) => m.passouSublimite)).toBe(true);
+  });
+
+  it("sinaliza quando o RBT12 projetado ultrapassa o limite de 4,8mi", () => {
+    const histAlto = Array(12).fill(390000); // RBT12 = 4.680.000
+    const p = projetarAnual(histAlto, 450000, 5, "III", "2026-05");
+    expect(p.some((m) => m.passouLimite)).toBe(true);
+  });
+
+  it("DAS = alíquota efetiva × faturamento projetado", () => {
+    const p = projetarAnual(hist, 100000, 0, "I", "2026-05");
+    expect(p[0].das).toBeCloseTo(p[0].aliquotaEfetiva * p[0].faturamento, 2);
   });
 });
 

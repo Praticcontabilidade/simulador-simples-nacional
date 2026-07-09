@@ -102,7 +102,9 @@ export function SecaoLucroPresumido({ stateLP, simState, resultado, updateLP }: 
         <div className="bg-purple-50 border border-purple-100 rounded px-3 py-2 text-xs text-purple-700 space-y-0.5">
           <p className="font-semibold">Dados reaproveitados do Simples Nacional:</p>
           <p>• Faturamento do mês: <span className="font-mono">{fmt(simState.faturamentoMes)}</span></p>
-          {simState.pagaProLabore && <p>• Pró-labore: <span className="font-mono">{fmt(simState.prolabore)}</span></p>}
+          {simState.pagaProLabore && (
+            <p>• Pró-labore ({simState.socios.filter((s) => s > 0).length} sócio(s)): <span className="font-mono">{fmt(simState.socios.reduce((a, b) => a + (b > 0 ? b : 0), 0))}</span></p>
+          )}
           {simState.temFuncionarios && <p>• Folha de funcionários: <span className="font-mono">{fmt(simState.folhaPagamento)}</span></p>}
         </div>
       </div>

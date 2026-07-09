@@ -25,7 +25,7 @@ export function useSimuladorLP(simState: SimuladorState) {
       aliquotaICMSPct: stateLP.aliquotaICMSPct,
       aliquotaISSPct: stateLP.aliquotaISSPct,
       pagaProLabore: simState.pagaProLabore,
-      prolabore: simState.prolabore,
+      socios: simState.socios,
       temFuncionarios: simState.temFuncionarios,
       folhaPagamento: simState.folhaPagamento,
       salarioMinimo: parametros.salarioMinimo,

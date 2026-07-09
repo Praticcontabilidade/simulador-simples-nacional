@@ -117,6 +117,35 @@ export interface ResultadoProLaboreLP {
   prolaboreLiquido: number;
 }
 
+/** Pró-labore LP com múltiplos sócios: INSS individual, CPP 20% sempre sobre o total. */
+export function calcularProLaboreSociosLP(
+  socios: number[],
+  pagaProLabore: boolean,
+  salarioMinimo: number,
+  tetoINSS: number
+): ResultadoProLaboreLP {
+  if (!pagaProLabore) {
+    return { inssDoSocio: 0, cppPatronal: 0, prolaboreLiquido: 0 };
+  }
+  const { cppPatronal } = parametrosLP.encargosFolhaEProlabore;
+  let inssTotal = 0;
+  let liquidoTotal = 0;
+  let total = 0;
+  for (const valor of socios) {
+    if (valor <= 0) continue;
+    const base = Math.min(Math.max(valor, salarioMinimo), tetoINSS);
+    const inss = base * 0.11;
+    inssTotal += inss;
+    liquidoTotal += valor - inss;
+    total += valor;
+  }
+  return {
+    inssDoSocio: inssTotal,
+    cppPatronal: total * cppPatronal, // sempre no Lucro Presumido
+    prolaboreLiquido: liquidoTotal,
+  };
+}
+
 export function calcularProLaboreLP(
   prolabore: number,
   pagaProLabore: boolean,
@@ -182,7 +211,7 @@ export interface InputsLP {
   aliquotaICMSPct: number;
   aliquotaISSPct: number;
   pagaProLabore: boolean;
-  prolabore: number;
+  socios: number[];
   temFuncionarios: boolean;
   folhaPagamento: number;
   salarioMinimo: number;
@@ -197,8 +226,8 @@ export function calcularLucroPresumido(inputs: InputsLP): ResultadoLucroPresumid
     inputs.aliquotaISSPct
   );
 
-  const resProLabore = calcularProLaboreLP(
-    inputs.prolabore,
+  const resProLabore = calcularProLaboreSociosLP(
+    inputs.socios,
     inputs.pagaProLabore,
     inputs.salarioMinimo,
     inputs.tetoINSS

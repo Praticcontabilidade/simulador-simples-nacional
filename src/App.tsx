@@ -1,6 +1,6 @@
-import { useState, useCallback } from "react";
-import { Save, History, Building2 } from "lucide-react";
-import { useSimulador } from "./hooks/useSimulador";
+import { useState, useCallback, useRef, type ChangeEvent } from "react";
+import { Save, History, Building2, FileUp, Presentation } from "lucide-react";
+import { useSimulador, type SimuladorState } from "./hooks/useSimulador";
 import { useSimuladorLP } from "./hooks/useSimuladorLP";
 import { useHistorico } from "./hooks/useHistorico";
 import { SecaoDadosEmpresa } from "./components/SecaoDadosEmpresa";
@@ -12,25 +12,34 @@ import { SecaoRetencoes } from "./components/SecaoRetencoes";
 import { SecaoProLabore } from "./components/SecaoProLabore";
 import { SecaoFuncionarios } from "./components/SecaoFuncionarios";
 import { SecaoResumo } from "./components/SecaoResumo";
+import { SecaoProjecao } from "./components/SecaoProjecao";
 import { SecaoLucroPresumido } from "./components/SecaoLucroPresumido";
 import { SecaoComparativo } from "./components/SecaoComparativo";
+import { AlertaLimites } from "./components/AlertaLimites";
 import { ModalSalvar } from "./components/ModalSalvar";
 import { TelaHistorico } from "./components/TelaHistorico";
+import { ModoApresentacao } from "./components/ModoApresentacao";
 import { Toast } from "./components/Toast";
+import { parsePGDAS } from "./lib/importarPGDAS";
 import type { SimulacaoSalva } from "./lib/historico";
 
-type Tela = "simulador" | "historico";
+type Tela = "simulador" | "historico" | "apresentacao";
 
 interface ToastState { mensagem: string; tipo: "sucesso" | "erro" }
 
 export default function App() {
-  const { state, resultado, update, updateFaturamento12, updateFaturamento12Todos, carregarEstado } = useSimulador();
+  const {
+    state, resultado, update, updateFaturamento12, updateFaturamento12Todos,
+    updateSocio, adicionarSocio, removerSocio, carregarEstado, aplicarImportacao,
+  } = useSimulador();
   const { stateLP, resultadoLP, updateLP, carregarEstadoLP } = useSimuladorLP(state);
   const { simulacoes, salvar, excluir, limpar } = useHistorico();
 
   const [tela, setTela] = useState<Tela>("simulador");
   const [modalSalvarAberto, setModalSalvarAberto] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [importando, setImportando] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const mostrarToast = useCallback((mensagem: string, tipo: "sucesso" | "erro" = "sucesso") => {
     setToast({ mensagem, tipo });
@@ -56,6 +65,45 @@ export default function App() {
     mostrarToast(`Simulação "${s.nomeSimulacao}" carregada.`);
   }
 
+  async function handleImportarPDF(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // permite reimportar o mesmo arquivo
+    if (!file) return;
+    setImportando(true);
+    try {
+      // Import dinâmico: o pdfjs-dist só é baixado quando o usuário importa
+      const { extrairTextoPDF } = await import("./lib/extrairTextoPDF");
+      const texto = await extrairTextoPDF(file);
+      const dados = parsePGDAS(texto);
+
+      const campos: Partial<SimuladorState> = {};
+      if (dados.nomeEmpresa) campos.nomeEmpresa = dados.nomeEmpresa;
+      if (dados.dataInicio) campos.dataInicio = dados.dataInicio;
+      if (dados.mesReferencia) campos.mesReferencia = dados.mesReferencia;
+      if (dados.faturamentoMes !== null) campos.faturamentoMes = dados.faturamentoMes;
+      if (dados.anexo) campos.anexo = dados.anexo;
+      if (dados.substituicaoIcmsIss !== null) campos.substituicaoIcmsIss = dados.substituicaoIcmsIss;
+      if (dados.faturamento12Meses.some((v) => v !== null)) {
+        campos.faturamento12Meses = dados.faturamento12Meses.map((v) => v ?? 0);
+      }
+
+      if (Object.keys(campos).length === 0) {
+        mostrarToast("Não foi possível ler dados do PDF. Verifique se é uma declaração PGDAS-D.", "erro");
+      } else {
+        aplicarImportacao(campos);
+        const msg =
+          dados.avisos.length > 0
+            ? `Dados importados com avisos: ${dados.avisos[0]}`
+            : `Dados de "${dados.nomeEmpresa ?? "empresa"}" importados com sucesso!`;
+        mostrarToast(msg, dados.avisos.length > 0 ? "erro" : "sucesso");
+      }
+    } catch {
+      mostrarToast("Erro ao ler o PDF. Verifique o arquivo e tente novamente.", "erro");
+    } finally {
+      setImportando(false);
+    }
+  }
+
   if (tela === "historico") {
     return (
       <>
@@ -66,10 +114,20 @@ export default function App() {
           onLimpar={limpar}
           onVoltar={() => setTela("simulador")}
         />
-        {toast && (
-          <Toast mensagem={toast.mensagem} tipo={toast.tipo} onFechar={() => setToast(null)} />
-        )}
+        {toast && <Toast mensagem={toast.mensagem} tipo={toast.tipo} onFechar={() => setToast(null)} />}
       </>
+    );
+  }
+
+  if (tela === "apresentacao") {
+    return (
+      <ModoApresentacao
+        state={state}
+        stateLP={stateLP}
+        resultadoSN={resultado}
+        resultadoLP={resultadoLP}
+        onVoltar={() => setTela("simulador")}
+      />
     );
   }
 
@@ -79,12 +137,36 @@ export default function App() {
 
         {/* Cabeçalho */}
         <div className="bg-blue-900 text-white rounded-xl px-6 py-4 mb-4 shadow">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <h1 className="text-xl font-bold tracking-tight">Simulador de Tributação</h1>
               <p className="text-blue-300 text-sm mt-0.5">Simples Nacional × Lucro Presumido</p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf"
+                onChange={handleImportarPDF}
+                className="hidden"
+              />
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={importando}
+                title="Importar declaração PGDAS-D (PDF)"
+                className="flex items-center gap-1.5 bg-blue-800 hover:bg-blue-700 text-white text-sm px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <FileUp size={16} />
+                <span className="hidden sm:inline">{importando ? "Lendo PDF..." : "Importar PDF"}</span>
+              </button>
+              <button
+                onClick={() => setTela("apresentacao")}
+                title="Modo apresentação / Exportar relatório em PDF"
+                className="flex items-center gap-1.5 bg-purple-700 hover:bg-purple-600 text-white text-sm px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <Presentation size={16} />
+                <span className="hidden sm:inline">Apresentar</span>
+              </button>
               <button
                 onClick={() => setTela("historico")}
                 title="Histórico de simulações"
@@ -93,9 +175,7 @@ export default function App() {
                 <History size={16} />
                 <span className="hidden sm:inline">Histórico</span>
                 {simulacoes.length > 0 && (
-                  <span className="bg-blue-500 text-xs rounded-full px-1.5 py-0.5 font-bold">
-                    {simulacoes.length}
-                  </span>
+                  <span className="bg-blue-500 text-xs rounded-full px-1.5 py-0.5 font-bold">{simulacoes.length}</span>
                 )}
               </button>
               <button
@@ -122,6 +202,9 @@ export default function App() {
           </div>
         </div>
 
+        {/* Alerta de limites do Simples */}
+        <AlertaLimites alerta={resultado.alertaLimite} rbt12Considerado={resultado.rbt12Considerado} />
+
         {/* Simples Nacional */}
         <div className="mb-2">
           <p className="text-xs font-bold text-blue-800 uppercase tracking-widest mb-3 px-1">— Simples Nacional —</p>
@@ -136,10 +219,18 @@ export default function App() {
         <SecaoFaturamentoMes state={state} update={update} />
         <SecaoEnquadramento resultado={resultado} />
         <SecaoRetencoes state={state} resultado={resultado} update={update} />
-        <SecaoProLabore state={state} resultado={resultado} update={update} />
+        <SecaoProLabore
+          state={state}
+          resultado={resultado}
+          update={update}
+          updateSocio={updateSocio}
+          adicionarSocio={adicionarSocio}
+          removerSocio={removerSocio}
+        />
         <SecaoFuncionarios state={state} resultado={resultado} update={update} />
         <SecaoFatorR state={state} resultado={resultado} update={update} numero={8} />
         <SecaoResumo resultado={resultado} faturamentoMes={state.faturamentoMes} numero={9} />
+        <SecaoProjecao state={state} update={update} />
 
         {/* Lucro Presumido */}
         <div className="mt-6 mb-2">
@@ -168,7 +259,6 @@ export default function App() {
         </footer>
       </div>
 
-      {/* Modal salvar */}
       {modalSalvarAberto && (
         <ModalSalvar
           nomeEmpresa={state.nomeEmpresa}
@@ -177,10 +267,7 @@ export default function App() {
         />
       )}
 
-      {/* Toast */}
-      {toast && (
-        <Toast mensagem={toast.mensagem} tipo={toast.tipo} onFechar={() => setToast(null)} />
-      )}
+      {toast && <Toast mensagem={toast.mensagem} tipo={toast.tipo} onFechar={() => setToast(null)} />}
     </div>
   );
 }
