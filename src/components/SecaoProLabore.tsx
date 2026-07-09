@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from "lucide-react";
-import { Section, Toggle, InputMoney, ResultRow, CampoImportado, fmt } from "./ui";
+import { Section, Toggle, InputMoney, ResultRow, fmt } from "./ui";
 import type { SimuladorState } from "../hooks/useSimulador";
 import type { ResultadoCalculo } from "../lib/calculos";
 import { parametros } from "../lib/calculos";
@@ -11,19 +11,16 @@ interface Props {
   updateSocio: (index: number, value: number) => void;
   adicionarSocio: () => void;
   removerSocio: (index: number) => void;
-  isImportado: (chave: string) => boolean;
 }
 
-export function SecaoProLabore({ state, resultado, update, updateSocio, adicionarSocio, removerSocio, isImportado }: Props) {
+export function SecaoProLabore({ state, resultado, update, updateSocio, adicionarSocio, removerSocio }: Props) {
   return (
     <Section number={6} title="Pró-Labore do(s) Sócio(s)">
-      <CampoImportado imported={isImportado("pagaProLabore")}>
-        <Toggle
-          label="A empresa paga pró-labore ao(s) sócio(s)?"
-          checked={state.pagaProLabore}
-          onChange={(v) => update("pagaProLabore", v)}
-        />
-      </CampoImportado>
+      <Toggle
+        label="A empresa paga pró-labore ao(s) sócio(s)?"
+        checked={state.pagaProLabore}
+        onChange={(v) => update("pagaProLabore", v)}
+      />
       {state.pagaProLabore && (
         <>
           <p className="text-xs text-gray-400">
@@ -36,9 +33,7 @@ export function SecaoProLabore({ state, resultado, update, updateSocio, adiciona
               <div key={i} className="flex items-center gap-2">
                 <span className="text-sm text-gray-600 w-16 shrink-0">Sócio {i + 1}</span>
                 <div className="flex-1">
-                  <CampoImportado imported={isImportado(`socio-${i}`)}>
-                    <InputMoney value={valor} onChange={(v) => updateSocio(i, v)} />
-                  </CampoImportado>
+                  <InputMoney value={valor} onChange={(v) => updateSocio(i, v)} />
                 </div>
                 <div className="text-xs text-gray-500 font-mono w-40 shrink-0 hidden sm:block">
                   INSS: {fmt(resultado.inssPorSocio[i] ?? 0)}

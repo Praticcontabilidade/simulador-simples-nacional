@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { calcularTudo, type Anexo, type InputsCalculo, type ResultadoCalculo } from "../lib/calculos";
 
 const mesAtual = new Date();
@@ -46,27 +46,14 @@ const initialState: SimuladorState = {
 
 export function useSimulador() {
   const [state, setState] = useState<SimuladorState>(initialState);
-  // Chaves de campos preenchidos por importação (PDF) ainda não editados
-  // manualmente pelo usuário — usado para exibir o indicador de origem.
-  const [camposImportados, setCamposImportados] = useState<Set<string>>(new Set());
 
   const resultado: ResultadoCalculo = useMemo(() => {
     const inputs: InputsCalculo = { ...state };
     return calcularTudo(inputs);
   }, [state]);
 
-  const limparMarca = useCallback((chave: string) => {
-    setCamposImportados((prev) => {
-      if (!prev.has(chave)) return prev;
-      const next = new Set(prev);
-      next.delete(chave);
-      return next;
-    });
-  }, []);
-
   function update<K extends keyof SimuladorState>(key: K, value: SimuladorState[K]) {
     setState((prev) => ({ ...prev, [key]: value }));
-    limparMarca(key as string);
   }
 
   function updateFaturamento12(index: number, value: number) {
@@ -75,17 +62,10 @@ export function useSimulador() {
       novo[index] = value;
       return { ...prev, faturamento12Meses: novo };
     });
-    limparMarca(`fat12-${index}`);
   }
 
   function updateFaturamento12Todos(value: number) {
     setState((prev) => ({ ...prev, faturamento12Meses: Array(12).fill(value) }));
-    setCamposImportados((prev) => {
-      if (prev.size === 0) return prev;
-      const next = new Set(prev);
-      for (let i = 0; i < 12; i++) next.delete(`fat12-${i}`);
-      return next;
-    });
   }
 
   function updateSocio(index: number, value: number) {
@@ -94,7 +74,6 @@ export function useSimulador() {
       novo[index] = value;
       return { ...prev, socios: novo };
     });
-    limparMarca(`socio-${index}`);
   }
 
   function adicionarSocio() {
@@ -117,28 +96,12 @@ export function useSimulador() {
         ? [novoState.prolabore]
         : [0];
     setState({ ...initialState, ...novoState, socios });
-    setCamposImportados(new Set());
   }
 
-  /** Preenche campos vindos de uma importação (PDF), mantendo o restante e marcando a origem. */
+  /** Preenche campos vindos de uma importação (PDF), mantendo o restante. */
   function aplicarImportacao(campos: Partial<SimuladorState>) {
     setState((prev) => ({ ...prev, ...campos }));
-    setCamposImportados((prev) => {
-      const next = new Set(prev);
-      (Object.keys(campos) as (keyof SimuladorState)[]).forEach((chave) => {
-        if (chave === "faturamento12Meses" && campos.faturamento12Meses) {
-          campos.faturamento12Meses.forEach((_, i) => next.add(`fat12-${i}`));
-        } else if (chave === "socios" && campos.socios) {
-          campos.socios.forEach((_, i) => next.add(`socio-${i}`));
-        } else {
-          next.add(chave);
-        }
-      });
-      return next;
-    });
   }
-
-  const isImportado = useCallback((chave: string) => camposImportados.has(chave), [camposImportados]);
 
   return {
     state,
@@ -151,6 +114,5 @@ export function useSimulador() {
     removerSocio,
     carregarEstado,
     aplicarImportacao,
-    isImportado,
   };
 }
