@@ -35,6 +35,7 @@ const estadoBase: EstadoCompleto = {
     qtdFuncionarios: 0,
     folhaPagamento: 0,
     folhaProLabore12: 0,
+    fatorRAuto: true,
   },
   stateLP: {
     atividade: "servicosGeral",

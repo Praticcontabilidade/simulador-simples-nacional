@@ -21,6 +21,7 @@ export interface SimuladorState {
   qtdFuncionarios: number;
   folhaPagamento: number;
   folhaProLabore12: number;
+  fatorRAuto: boolean;
 }
 
 const initialState: SimuladorState = {
@@ -38,6 +39,7 @@ const initialState: SimuladorState = {
   qtdFuncionarios: 0,
   folhaPagamento: 0,
   folhaProLabore12: 0,
+  fatorRAuto: true,
 };
 
 export function useSimulador() {
@@ -60,9 +62,15 @@ export function useSimulador() {
     });
   }
 
-  function carregarEstado(novoState: SimuladorState) {
-    setState(novoState);
+  function updateFaturamento12Todos(value: number) {
+    setState((prev) => ({ ...prev, faturamento12Meses: Array(12).fill(value) }));
   }
 
-  return { state, resultado, update, updateFaturamento12, carregarEstado };
+  function carregarEstado(novoState: SimuladorState) {
+    // Merge com defaults para compatibilidade com simulações salvas antes
+    // de novos campos existirem (ex: fatorRAuto)
+    setState({ ...initialState, ...novoState });
+  }
+
+  return { state, resultado, update, updateFaturamento12, updateFaturamento12Todos, carregarEstado };
 }

@@ -11,7 +11,7 @@ interface Props {
 
 export function SecaoFuncionarios({ state, resultado, update }: Props) {
   return (
-    <Section number={9} title="Funcionários CLT">
+    <Section number={7} title="Funcionários CLT">
       <Toggle
         label="A empresa possui funcionários registrados (CLT)?"
         checked={state.temFuncionarios}

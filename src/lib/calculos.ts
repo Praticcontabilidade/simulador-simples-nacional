@@ -160,6 +160,42 @@ export function calcularFuncionarios(
   };
 }
 
+/**
+ * Base do Fator R calculada automaticamente a partir dos valores mensais:
+ * (pró-labore mensal + folha mensal) × meses em atividade (máx. 12).
+ */
+export function calcularBaseFatorRAuto(
+  prolabore: number,
+  pagaProLabore: boolean,
+  folhaPagamento: number,
+  temFuncionarios: boolean,
+  mesesAtividade: number
+): number {
+  const mensal =
+    (pagaProLabore ? prolabore : 0) + (temFuncionarios ? folhaPagamento : 0);
+  return mensal * Math.min(Math.max(mesesAtividade, 0), 12);
+}
+
+/**
+ * Estimativa do INSS retido dos funcionários (tabela progressiva),
+ * usando o salário médio (folha / quantidade). Valor informativo —
+ * é descontado dos salários, não é custo adicional da empresa.
+ */
+export function calcularINSSFuncionarios(
+  folha: number,
+  qtdFuncionarios: number,
+  temFuncionarios: boolean
+): number {
+  if (!temFuncionarios || folha <= 0 || qtdFuncionarios <= 0) return 0;
+  const tabela = parametros.inssProgressivo;
+  const salarioMedio = folha / qtdFuncionarios;
+  const base = Math.min(salarioMedio, parametros.tetoINSS);
+  const faixa =
+    tabela.find((f) => base >= f.de && base <= f.ate) ?? tabela[tabela.length - 1];
+  const inssPorFuncionario = Math.max(0, base * faixa.aliquota - faixa.parcelaDeduzir);
+  return inssPorFuncionario * qtdFuncionarios;
+}
+
 export function calcularFatorR(
   folhaProLabore12: number,
   rbt12Considerado: number
@@ -188,6 +224,8 @@ export interface ResultadoCalculo {
   dasAjustado: number;
   fatorR: number;
   enquadramentoFatorR: string;
+  folhaProLabore12Considerada: number;
+  inssFolhaFuncionarios: number;
   inssDoSocio: number;
   cppPatronalProLabore: number;
   prolaboreLiquido: number;
@@ -213,6 +251,7 @@ export interface InputsCalculo {
   qtdFuncionarios: number;
   folhaPagamento: number;
   folhaProLabore12: number;
+  fatorRAuto: boolean;
 }
 
 export function calcularTudo(inputs: InputsCalculo): ResultadoCalculo {
@@ -238,9 +277,25 @@ export function calcularTudo(inputs: InputsCalculo): ResultadoCalculo {
     inputs.substituicaoIcmsIss
   );
 
+  const folhaProLabore12Considerada = inputs.fatorRAuto
+    ? calcularBaseFatorRAuto(
+        inputs.prolabore,
+        inputs.pagaProLabore,
+        inputs.folhaPagamento,
+        inputs.temFuncionarios,
+        mesesAtividade
+      )
+    : inputs.folhaProLabore12;
+
   const { fatorR, enquadramento: enquadramentoFatorR } = calcularFatorR(
-    inputs.folhaProLabore12,
+    folhaProLabore12Considerada,
     rbt12Considerado
+  );
+
+  const inssFolhaFuncionarios = calcularINSSFuncionarios(
+    inputs.folhaPagamento,
+    inputs.qtdFuncionarios,
+    inputs.temFuncionarios
   );
 
   const resProLabore = calcularProLabore(inputs.prolabore, inputs.pagaProLabore, inputs.anexo);
@@ -273,6 +328,8 @@ export function calcularTudo(inputs: InputsCalculo): ResultadoCalculo {
     dasAjustado,
     fatorR,
     enquadramentoFatorR,
+    folhaProLabore12Considerada,
+    inssFolhaFuncionarios,
     inssDoSocio: resProLabore.inssDoSocio,
     cppPatronalProLabore: resProLabore.cppPatronal,
     prolaboreLiquido: resProLabore.prolaboreLiquido,

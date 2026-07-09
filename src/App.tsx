@@ -8,7 +8,6 @@ import { SecaoFaturamento12 } from "./components/SecaoFaturamento12";
 import { SecaoFaturamentoMes } from "./components/SecaoFaturamentoMes";
 import { SecaoEnquadramento } from "./components/SecaoEnquadramento";
 import { SecaoFatorR } from "./components/SecaoFatorR";
-import { SecaoReparticao } from "./components/SecaoReparticao";
 import { SecaoRetencoes } from "./components/SecaoRetencoes";
 import { SecaoProLabore } from "./components/SecaoProLabore";
 import { SecaoFuncionarios } from "./components/SecaoFuncionarios";
@@ -25,7 +24,7 @@ type Tela = "simulador" | "historico";
 interface ToastState { mensagem: string; tipo: "sucesso" | "erro" }
 
 export default function App() {
-  const { state, resultado, update, updateFaturamento12, carregarEstado } = useSimulador();
+  const { state, resultado, update, updateFaturamento12, updateFaturamento12Todos, carregarEstado } = useSimulador();
   const { stateLP, resultadoLP, updateLP, carregarEstadoLP } = useSimuladorLP(state);
   const { simulacoes, salvar, excluir, limpar } = useHistorico();
 
@@ -132,15 +131,15 @@ export default function App() {
           state={state}
           resultado={resultado}
           updateFaturamento12={updateFaturamento12}
+          updateFaturamento12Todos={updateFaturamento12Todos}
         />
         <SecaoFaturamentoMes state={state} update={update} />
         <SecaoEnquadramento resultado={resultado} />
-        <SecaoFatorR state={state} resultado={resultado} update={update} />
-        <SecaoReparticao resultado={resultado} />
         <SecaoRetencoes state={state} resultado={resultado} update={update} />
         <SecaoProLabore state={state} resultado={resultado} update={update} />
         <SecaoFuncionarios state={state} resultado={resultado} update={update} />
-        <SecaoResumo resultado={resultado} faturamentoMes={state.faturamentoMes} />
+        <SecaoFatorR state={state} resultado={resultado} update={update} numero={8} />
+        <SecaoResumo resultado={resultado} faturamentoMes={state.faturamentoMes} numero={9} />
 
         {/* Lucro Presumido */}
         <div className="mt-6 mb-2">
@@ -165,7 +164,7 @@ export default function App() {
         />
 
         <footer className="text-center text-xs text-gray-400 mt-8 pb-4">
-          ⚠️ Ferramenta de simulação — não substitui orientação contábil profissional.
+          Ferramenta de simulação tributária, desenvolvida pela <strong className="text-gray-500">PRATIC Contabilidade</strong>
         </footer>
       </div>
 

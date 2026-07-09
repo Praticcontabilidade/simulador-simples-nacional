@@ -11,7 +11,7 @@ interface Props {
 
 export function SecaoProLabore({ state, resultado, update }: Props) {
   return (
-    <Section number={8} title="Pró-Labore do(s) Sócio(s)">
+    <Section number={6} title="Pró-Labore do(s) Sócio(s)">
       <Toggle
         label="A empresa paga pró-labore ao(s) sócio(s)?"
         checked={state.pagaProLabore}

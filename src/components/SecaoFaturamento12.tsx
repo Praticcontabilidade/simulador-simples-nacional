@@ -1,10 +1,12 @@
-import { Section, fmt } from "./ui";
+import { useState } from "react";
+import { Section, InputMoney, Toggle, fmt } from "./ui";
 import type { SimuladorState } from "../hooks/useSimulador";
 
 interface Props {
   state: SimuladorState;
   resultado: { rbt12: number; rbt12Proporcional: number; rbt12Considerado: number; faturamentoMedioMensal: number; mesesAtividade: number };
   updateFaturamento12: (index: number, value: number) => void;
+  updateFaturamento12Todos: (value: number) => void;
 }
 
 function getLabelMes(mesReferencia: string, index: number): string {
@@ -14,28 +16,49 @@ function getLabelMes(mesReferencia: string, index: number): string {
   return d.toLocaleDateString("pt-BR", { month: "short", year: "numeric" });
 }
 
-export function SecaoFaturamento12({ state, resultado, updateFaturamento12 }: Props) {
+export function SecaoFaturamento12({ state, resultado, updateFaturamento12, updateFaturamento12Todos }: Props) {
+  const [modoFlat, setModoFlat] = useState(false);
+  const [valorFlat, setValorFlat] = useState(0);
+
+  function aplicarFlat(valor: number) {
+    setValorFlat(valor);
+    updateFaturamento12Todos(valor);
+  }
+
   return (
     <Section number={2} title="Faturamento dos Últimos 12 Meses (RBT12)">
       <p className="text-xs text-gray-500">
         Informe o faturamento bruto de cada um dos 12 meses anteriores ao mês de referência.
       </p>
+
+      {/* Modo valor fixo / média */}
+      <div className="bg-blue-50 border border-blue-100 rounded px-3 py-2 space-y-2">
+        <Toggle
+          label="Usar o mesmo valor em todos os meses (média ou valor fixo)"
+          checked={modoFlat}
+          onChange={(v) => setModoFlat(v)}
+        />
+        {modoFlat && (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <label className="text-xs text-gray-600 sm:w-64 shrink-0">
+              Valor mensal a aplicar em todos os 12 meses
+            </label>
+            <div className="flex-1">
+              <InputMoney value={valorFlat} onChange={aplicarFlat} />
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
         {state.faturamento12Meses.map((val, i) => (
           <div key={i} className="flex flex-col gap-0.5">
             <label className="text-xs text-gray-500">{getLabelMes(state.mesReferencia, i)}</label>
-            <input
-              type="number"
-              min={0}
-              step={0.01}
-              value={val || ""}
-              placeholder="0,00"
-              onChange={(e) => updateFaturamento12(i, parseFloat(e.target.value) || 0)}
-              className="border border-gray-300 rounded px-2 py-1 text-sm bg-yellow-50 focus:outline-none focus:ring-2 focus:ring-blue-400"
-            />
+            <InputMoney compact value={val} onChange={(v) => updateFaturamento12(i, v)} />
           </div>
         ))}
       </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
         <div className="bg-green-100 rounded px-3 py-2 text-sm">
           <span className="text-gray-600">RBT12 (soma dos 12 meses):</span>{" "}

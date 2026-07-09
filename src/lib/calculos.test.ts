@@ -9,6 +9,8 @@ import {
   calcularProLabore,
   calcularFuncionarios,
   calcularReparticao,
+  calcularBaseFatorRAuto,
+  calcularINSSFuncionarios,
   parametros,
   getTabelaAnexo,
 } from "./calculos";
@@ -199,6 +201,50 @@ describe("calcularFuncionarios", () => {
   it("total de encargos Anexo IV inclui FGTS + CPP + RAT", () => {
     const r = calcularFuncionarios(10000, true, "IV");
     expect(r.totalEncargos).toBeCloseTo(r.fgts + r.cppPatronal + r.ratOutrasEntidades, 2);
+  });
+});
+
+describe("calcularBaseFatorRAuto", () => {
+  it("soma pró-labore e folha mensais x meses em atividade", () => {
+    // (3000 + 7000) * 12 = 120000
+    expect(calcularBaseFatorRAuto(3000, true, 7000, true, 12)).toBe(120000);
+  });
+  it("ignora pró-labore quando toggle desativado", () => {
+    expect(calcularBaseFatorRAuto(3000, false, 7000, true, 12)).toBe(84000);
+  });
+  it("ignora folha quando sem funcionários", () => {
+    expect(calcularBaseFatorRAuto(3000, true, 7000, false, 12)).toBe(36000);
+  });
+  it("usa meses em atividade quando menor que 12", () => {
+    expect(calcularBaseFatorRAuto(3000, true, 0, false, 6)).toBe(18000);
+  });
+  it("retorna 0 sem pró-labore nem folha", () => {
+    expect(calcularBaseFatorRAuto(0, false, 0, false, 12)).toBe(0);
+  });
+});
+
+describe("calcularINSSFuncionarios", () => {
+  it("retorna 0 sem funcionários", () => {
+    expect(calcularINSSFuncionarios(10000, 5, false)).toBe(0);
+  });
+  it("retorna 0 com qtd zero", () => {
+    expect(calcularINSSFuncionarios(10000, 0, true)).toBe(0);
+  });
+  it("aplica faixa de 7,5% para salário médio até o mínimo", () => {
+    // salário médio = 1621 (piso) → 1621 * 0.075 - 0 = 121.575 por funcionário
+    const r = calcularINSSFuncionarios(1621 * 2, 2, true);
+    expect(r).toBeCloseTo(1621 * 0.075 * 2, 2);
+  });
+  it("aplica faixa progressiva com parcela a deduzir", () => {
+    // salário médio 3000 → faixa 12%: 3000*0.12 - 111.41 = 248.59 por funcionário
+    const r = calcularINSSFuncionarios(3000 * 3, 3, true);
+    expect(r).toBeCloseTo((3000 * 0.12 - 111.41) * 3, 2);
+  });
+  it("limita ao teto do INSS", () => {
+    // salário médio 20000 → base limitada ao teto 8475.55, última faixa 14%
+    const r = calcularINSSFuncionarios(20000, 1, true);
+    const esperado = parametros.tetoINSS * 0.14 - 198.49;
+    expect(r).toBeCloseTo(esperado, 2);
   });
 });
 

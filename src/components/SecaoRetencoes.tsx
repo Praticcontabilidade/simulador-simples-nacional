@@ -10,7 +10,7 @@ interface Props {
 
 export function SecaoRetencoes({ state, resultado, update }: Props) {
   return (
-    <Section number={7} title="Retenções na Fonte e Substituição Tributária">
+    <Section number={5} title="Retenções na Fonte e Substituição Tributária">
       <Toggle
         label="A empresa sofre retenção de PIS/COFINS na fonte?"
         checked={state.retencaoPisCofins}

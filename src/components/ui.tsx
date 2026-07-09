@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, ChangeEvent } from "react";
 
 export function SectionHeader({ number, title }: { number: number; title: string }) {
   return (
@@ -32,25 +32,44 @@ export function InputRow({ label, children, hint }: { label: string; children: R
   );
 }
 
+function formatarMoedaDigitada(valor: number): string {
+  if (!valor) return "";
+  return valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function InputMoney({
   value,
   onChange,
   placeholder,
+  compact,
 }: {
   value: number;
   onChange: (v: number) => void;
   placeholder?: string;
+  compact?: boolean;
 }) {
+  function handleChange(e: ChangeEvent<HTMLInputElement>) {
+    // Máscara de moeda: mantém apenas dígitos e trata como centavos
+    const digitos = e.target.value.replace(/\D/g, "");
+    onChange(digitos ? parseInt(digitos, 10) / 100 : 0);
+  }
+
   return (
-    <input
-      type="number"
-      min={0}
-      step={0.01}
-      value={value || ""}
-      placeholder={placeholder ?? "0,00"}
-      onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
-      className="w-full border border-gray-300 rounded px-3 py-1.5 text-sm bg-yellow-50 focus:outline-none focus:ring-2 focus:ring-blue-400"
-    />
+    <div className="relative w-full">
+      <span className={`absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 ${compact ? "text-xs" : "text-sm"}`}>
+        R$
+      </span>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={formatarMoedaDigitada(value)}
+        placeholder={placeholder ?? "0,00"}
+        onChange={handleChange}
+        className={`w-full border border-gray-300 rounded bg-yellow-50 focus:outline-none focus:ring-2 focus:ring-blue-400 text-right ${
+          compact ? "pl-7 pr-2 py-1 text-sm" : "pl-9 pr-3 py-1.5 text-sm"
+        }`}
+      />
+    </div>
   );
 }
 
