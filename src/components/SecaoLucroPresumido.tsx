@@ -183,7 +183,11 @@ export function SecaoLucroPresumido({ stateLP, simState, resultado, updateLP }: 
           <Row label="+ CPP Patronal sobre pró-labore (20% — sempre no LP)" value={fmt(resultado.cppPatronalProLabore)} />
         )}
         {simState.temFuncionarios && resultado.totalEncargosFunc > 0 && (
-          <Row label="+ Total de encargos sobre funcionários" value={fmt(resultado.totalEncargosFunc)} />
+          <>
+            <Row label="+ FGTS (8% sobre a folha)" value={fmt(resultado.fgts)} />
+            <Row label="+ CPP Patronal sobre a folha (20% — sempre no LP)" value={fmt(resultado.cppPatronalFolha)} />
+            <Row label="+ RAT + Outras Entidades/Sistema S sobre a folha" value={fmt(resultado.ratOutrasEntidades)} />
+          </>
         )}
         <div className="border-t border-gray-300 pt-1" />
         <Row label="TOTAL de tributos e encargos no mês" value={fmt(resultado.totalTributosEncargos)} highlight />

@@ -13,6 +13,9 @@ export function SecaoComparativo({ resultadoSN, resultadoLP, faturamentoMes, pag
   const snMenor = resultadoSN.totalTributosEncargos <= resultadoLP.totalTributosEncargos;
   const lpMenor = resultadoLP.totalTributosEncargos < resultadoSN.totalTributosEncargos;
 
+  const encargosFolPagSN = resultadoSN.cppPatronalProLabore + resultadoSN.totalEncargosFunc;
+  const encargosFolPagLP = resultadoLP.cppPatronalProLabore + resultadoLP.totalEncargosFunc;
+
   return (
     <div className="rounded-lg border-2 border-orange-400 shadow-md overflow-hidden mb-4">
       <div className="bg-orange-500 text-white px-4 py-3 flex items-center gap-2">
@@ -31,9 +34,17 @@ export function SecaoComparativo({ resultadoSN, resultadoLP, faturamentoMes, pag
                 <span className="bg-green-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">✓ MENOR CUSTO</span>
               )}
             </div>
-            <div className="space-y-2 text-sm">
+            <div className="space-y-1.5 text-sm">
               <div className="flex justify-between">
-                <span className="text-gray-600">Total tributos e encargos</span>
+                <span className="text-gray-600">Tributos sobre o faturamento</span>
+                <span className="font-mono text-gray-700">{fmt(resultadoSN.dasAjustado)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Encargos sobre FolPag</span>
+                <span className="font-mono text-gray-700">{fmt(encargosFolPagSN)}</span>
+              </div>
+              <div className="flex justify-between border-t border-gray-200 pt-1.5">
+                <span className="text-gray-700 font-semibold">Total tributos e encargos</span>
                 <span className={`font-mono font-bold ${snMenor ? "text-green-700" : "text-gray-800"}`}>
                   {fmt(resultadoSN.totalTributosEncargos)}
                 </span>
@@ -61,9 +72,17 @@ export function SecaoComparativo({ resultadoSN, resultadoLP, faturamentoMes, pag
                 <span className="bg-green-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">✓ MENOR CUSTO</span>
               )}
             </div>
-            <div className="space-y-2 text-sm">
+            <div className="space-y-1.5 text-sm">
               <div className="flex justify-between">
-                <span className="text-gray-600">Total tributos e encargos</span>
+                <span className="text-gray-600">Tributos sobre o faturamento</span>
+                <span className="font-mono text-gray-700">{fmt(resultadoLP.impostos.totalImpostos)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Encargos sobre FolPag</span>
+                <span className="font-mono text-gray-700">{fmt(encargosFolPagLP)}</span>
+              </div>
+              <div className="flex justify-between border-t border-gray-200 pt-1.5">
+                <span className="text-gray-700 font-semibold">Total tributos e encargos</span>
                 <span className={`font-mono font-bold ${lpMenor ? "text-green-700" : "text-gray-800"}`}>
                   {fmt(resultadoLP.totalTributosEncargos)}
                 </span>
@@ -98,50 +117,6 @@ export function SecaoComparativo({ resultadoSN, resultadoLP, faturamentoMes, pag
           </div>
         )}
 
-        {/* Tabela lado a lado */}
-        <div className="overflow-x-auto mb-4">
-          <table className="w-full text-sm border-collapse">
-            <thead>
-              <tr className="bg-gray-100">
-                <th className="text-left px-3 py-2 font-semibold text-gray-700"></th>
-                <th className={`text-right px-3 py-2 font-semibold ${snMenor ? "text-green-700" : "text-gray-700"}`}>
-                  Simples Nacional {snMenor ? "✓" : ""}
-                </th>
-                <th className={`text-right px-3 py-2 font-semibold ${lpMenor ? "text-green-700" : "text-gray-700"}`}>
-                  Lucro Presumido {lpMenor ? "✓" : ""}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-t border-gray-100">
-                <td className="px-3 py-1.5 text-gray-600">Total tributos e encargos</td>
-                <td className={`text-right px-3 py-1.5 font-mono ${snMenor ? "text-green-700 font-bold" : ""}`}>
-                  {fmt(resultadoSN.totalTributosEncargos)}
-                </td>
-                <td className={`text-right px-3 py-1.5 font-mono ${lpMenor ? "text-green-700 font-bold" : ""}`}>
-                  {fmt(resultadoLP.totalTributosEncargos)}
-                </td>
-              </tr>
-              <tr className="border-t border-gray-100">
-                <td className="px-3 py-1.5 text-gray-600">Carga tributária efetiva</td>
-                <td className={`text-right px-3 py-1.5 font-mono ${snMenor ? "text-green-700 font-bold" : ""}`}>
-                  {faturamentoMes > 0 ? fmtPct(resultadoSN.cargaTributariaEfetiva) : "—"}
-                </td>
-                <td className={`text-right px-3 py-1.5 font-mono ${lpMenor ? "text-green-700 font-bold" : ""}`}>
-                  {faturamentoMes > 0 ? fmtPct(resultadoLP.cargaTributariaEfetiva) : "—"}
-                </td>
-              </tr>
-              {pagaProLabore && (
-                <tr className="border-t border-gray-100">
-                  <td className="px-3 py-1.5 text-gray-600">Pró-labore líquido</td>
-                  <td className="text-right px-3 py-1.5 font-mono">{fmt(resultadoSN.prolaboreLiquido)}</td>
-                  <td className="text-right px-3 py-1.5 font-mono">{fmt(resultadoLP.prolaboreLiquido)}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
         {/* Alerta */}
         <div className="bg-yellow-50 border border-yellow-300 rounded px-4 py-3 text-xs text-yellow-800 leading-relaxed">
           <p className="font-semibold mb-1">⚠️ Atenção — leia antes de tomar decisões</p>
@@ -150,7 +125,6 @@ export function SecaoComparativo({ resultadoSN, resultadoLP, faturamentoMes, pag
             a <strong>média anual de faturamento</strong>, sazonalidade, limites de receita
             (<strong>R$ 4,8 milhões/ano</strong> para o Simples e <strong>R$ 78 milhões/ano</strong> para o Lucro Presumido),
             obrigações acessórias e a <strong>apuração trimestral oficial do IRPJ/CSLL</strong> no Lucro Presumido.
-            Consulte um contador para análise completa.
           </p>
         </div>
       </div>
