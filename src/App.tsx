@@ -1,5 +1,5 @@
-import { useState, useCallback, useRef, type ChangeEvent } from "react";
-import { Save, History, Building2, FileUp, Presentation } from "lucide-react";
+import { useState, useCallback, useRef, useMemo, type ChangeEvent } from "react";
+import { Save, History, Building2, FileUp, Presentation, FileSpreadsheet, Share2 } from "lucide-react";
 import { useSimulador, type SimuladorState } from "./hooks/useSimulador";
 import { useSimuladorLP } from "./hooks/useSimuladorLP";
 import { useHistorico } from "./hooks/useHistorico";
@@ -19,28 +19,36 @@ import { AlertaLimites } from "./components/AlertaLimites";
 import { ModalSalvar } from "./components/ModalSalvar";
 import { TelaHistorico } from "./components/TelaHistorico";
 import { ModoApresentacao } from "./components/ModoApresentacao";
+import { ModalCompartilhar } from "./components/ModalCompartilhar";
 import { Toast } from "./components/Toast";
 import { parsePGDAS } from "./lib/importarPGDAS";
 import { parseFolha } from "./lib/importarFolha";
 import type { SimulacaoSalva } from "./lib/historico";
+import { calcularTudo, parametros } from "./lib/calculos";
+import { calcularLucroPresumido } from "./lib/calculosLucroPresumido";
+import { extrairDadosDaURL, gerarLinkCompartilhavel } from "./lib/compartilhar";
 
-type Tela = "simulador" | "historico" | "apresentacao";
+type Tela = "simulador" | "historico" | "apresentacao" | "compartilhado";
 
 interface ToastState { mensagem: string; tipo: "sucesso" | "erro" }
 
 export default function App() {
   const {
     state, resultado, update, updateFaturamento12, updateFaturamento12Todos,
-    updateSocio, adicionarSocio, removerSocio, carregarEstado, aplicarImportacao,
+    updateSocio, adicionarSocio, removerSocio, carregarEstado, aplicarImportacao, isImportado,
   } = useSimulador();
   const { stateLP, resultadoLP, updateLP, carregarEstadoLP } = useSimuladorLP(state);
   const { simulacoes, salvar, excluir, limpar } = useHistorico();
 
-  const [tela, setTela] = useState<Tela>("simulador");
+  const dadosCompartilhados = useMemo(() => extrairDadosDaURL(), []);
+  const [tela, setTela] = useState<Tela>(() => (dadosCompartilhados ? "compartilhado" : "simulador"));
   const [modalSalvarAberto, setModalSalvarAberto] = useState(false);
+  const [modalCompartilharAberto, setModalCompartilharAberto] = useState(false);
+  const [linkCompartilhado, setLinkCompartilhado] = useState("");
   const [toast, setToast] = useState<ToastState | null>(null);
   const [importando, setImportando] = useState(false);
   const [importandoFolha, setImportandoFolha] = useState(false);
+  const [exportandoXLSX, setExportandoXLSX] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileInputFolhaRef = useRef<HTMLInputElement>(null);
 
@@ -66,6 +74,34 @@ export default function App() {
     carregarEstadoLP(s.estado.stateLP);
     setTela("simulador");
     mostrarToast(`Simulação "${s.nomeSimulacao}" carregada.`);
+  }
+
+  function handleAbrirCompartilhamento() {
+    const url = gerarLinkCompartilhavel(state, stateLP);
+    setLinkCompartilhado(url);
+    setModalCompartilharAberto(true);
+  }
+
+  async function handleExportarXLSX() {
+    setExportandoXLSX(true);
+    try {
+      const { exportarSimulacaoXLSX } = await import("./lib/exportarXLSX");
+      await exportarSimulacaoXLSX(state, stateLP, resultado, resultadoLP);
+      mostrarToast("Planilha exportada com sucesso!");
+    } catch {
+      mostrarToast("Erro ao gerar a planilha. Tente novamente.", "erro");
+    } finally {
+      setExportandoXLSX(false);
+    }
+  }
+
+  function handleAbrirCompartilhadoParaEditar() {
+    if (!dadosCompartilhados) return;
+    carregarEstado(dadosCompartilhados.simState);
+    carregarEstadoLP(dadosCompartilhados.stateLP);
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    setTela("simulador");
+    mostrarToast("Simulação compartilhada aberta para edição.");
   }
 
   async function handleImportarPDF(e: ChangeEvent<HTMLInputElement>) {
@@ -148,6 +184,32 @@ export default function App() {
     }
   }
 
+  if (tela === "compartilhado" && dadosCompartilhados) {
+    const resultadoSNCompartilhado = calcularTudo({ ...dadosCompartilhados.simState });
+    const resultadoLPCompartilhado = calcularLucroPresumido({
+      faturamentoMes: dadosCompartilhados.simState.faturamentoMes,
+      atividade: dadosCompartilhados.stateLP.atividade,
+      aliquotaICMSPct: dadosCompartilhados.stateLP.aliquotaICMSPct,
+      aliquotaISSPct: dadosCompartilhados.stateLP.aliquotaISSPct,
+      pagaProLabore: dadosCompartilhados.simState.pagaProLabore,
+      socios: dadosCompartilhados.simState.socios,
+      temFuncionarios: dadosCompartilhados.simState.temFuncionarios,
+      folhaPagamento: dadosCompartilhados.simState.folhaPagamento,
+      salarioMinimo: parametros.salarioMinimo,
+      tetoINSS: parametros.tetoINSS,
+    });
+    return (
+      <ModoApresentacao
+        state={dadosCompartilhados.simState}
+        stateLP={dadosCompartilhados.stateLP}
+        resultadoSN={resultadoSNCompartilhado}
+        resultadoLP={resultadoLPCompartilhado}
+        modoCompartilhado
+        onAbrirParaEditar={handleAbrirCompartilhadoParaEditar}
+      />
+    );
+  }
+
   if (tela === "historico") {
     return (
       <>
@@ -228,6 +290,23 @@ export default function App() {
                 <span className="hidden sm:inline">Apresentar</span>
               </button>
               <button
+                onClick={handleExportarXLSX}
+                disabled={exportandoXLSX}
+                title="Exportar planilha XLSX"
+                className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-sm px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <FileSpreadsheet size={16} />
+                <span className="hidden sm:inline">{exportandoXLSX ? "Gerando..." : "Exportar XLSX"}</span>
+              </button>
+              <button
+                onClick={handleAbrirCompartilhamento}
+                title="Gerar link / QR Code para compartilhar"
+                className="flex items-center gap-1.5 bg-blue-800 hover:bg-blue-700 text-white text-sm px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <Share2 size={16} />
+                <span className="hidden sm:inline">Compartilhar</span>
+              </button>
+              <button
                 onClick={() => setTela("historico")}
                 title="Histórico de simulações"
                 className="flex items-center gap-1.5 bg-blue-800 hover:bg-blue-700 text-white text-sm px-3 py-1.5 rounded-lg transition-colors"
@@ -269,17 +348,23 @@ export default function App() {
         <div className="mb-2">
           <p className="text-xs font-bold text-blue-800 uppercase tracking-widest mb-3 px-1">— Simples Nacional —</p>
         </div>
-        <SecaoDadosEmpresa state={state} mesesAtividade={resultado.mesesAtividade} update={update} />
+        <SecaoDadosEmpresa
+          state={state}
+          mesesAtividade={resultado.mesesAtividade}
+          update={update}
+          isImportado={isImportado}
+        />
         <SecaoFaturamento12
           state={state}
           resultado={resultado}
           updateFaturamento12={updateFaturamento12}
           updateFaturamento12Todos={updateFaturamento12Todos}
           update={update}
+          isImportado={isImportado}
         />
-        <SecaoFaturamentoMes state={state} update={update} />
+        <SecaoFaturamentoMes state={state} update={update} isImportado={isImportado} />
         <SecaoEnquadramento resultado={resultado} />
-        <SecaoRetencoes state={state} resultado={resultado} update={update} />
+        <SecaoRetencoes state={state} resultado={resultado} update={update} isImportado={isImportado} />
         <SecaoProLabore
           state={state}
           resultado={resultado}
@@ -287,8 +372,9 @@ export default function App() {
           updateSocio={updateSocio}
           adicionarSocio={adicionarSocio}
           removerSocio={removerSocio}
+          isImportado={isImportado}
         />
-        <SecaoFuncionarios state={state} resultado={resultado} update={update} />
+        <SecaoFuncionarios state={state} resultado={resultado} update={update} isImportado={isImportado} />
         <SecaoFatorR state={state} resultado={resultado} update={update} numero={8} />
         <SecaoResumo resultado={resultado} faturamentoMes={state.faturamentoMes} numero={9} />
         <SecaoProjecao state={state} update={update} />
@@ -326,6 +412,10 @@ export default function App() {
           onSalvar={handleSalvar}
           onFechar={() => setModalSalvarAberto(false)}
         />
+      )}
+
+      {modalCompartilharAberto && (
+        <ModalCompartilhar url={linkCompartilhado} onFechar={() => setModalCompartilharAberto(false)} />
       )}
 
       {toast && <Toast mensagem={toast.mensagem} tipo={toast.tipo} onFechar={() => setToast(null)} />}

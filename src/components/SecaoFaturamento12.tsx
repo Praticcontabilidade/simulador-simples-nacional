@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { TrendingUp } from "lucide-react";
-import { Section, InputMoney, Toggle, fmt } from "./ui";
+import { Section, InputMoney, Toggle, CampoImportado, fmt } from "./ui";
 import { calcularCrescimentoMedioMensal } from "../lib/calculos";
 import type { SimuladorState } from "../hooks/useSimulador";
 
@@ -10,6 +10,7 @@ interface Props {
   updateFaturamento12: (index: number, value: number) => void;
   updateFaturamento12Todos: (value: number) => void;
   update: <K extends keyof SimuladorState>(key: K, value: SimuladorState[K]) => void;
+  isImportado: (chave: string) => boolean;
 }
 
 function getLabelMes(mesReferencia: string, index: number): string {
@@ -19,7 +20,7 @@ function getLabelMes(mesReferencia: string, index: number): string {
   return d.toLocaleDateString("pt-BR", { month: "short", year: "numeric" });
 }
 
-export function SecaoFaturamento12({ state, resultado, updateFaturamento12, updateFaturamento12Todos, update }: Props) {
+export function SecaoFaturamento12({ state, resultado, updateFaturamento12, updateFaturamento12Todos, update, isImportado }: Props) {
   const [modoFlat, setModoFlat] = useState(false);
   const [valorFlat, setValorFlat] = useState(0);
 
@@ -72,7 +73,9 @@ export function SecaoFaturamento12({ state, resultado, updateFaturamento12, upda
         {state.faturamento12Meses.map((val, i) => (
           <div key={i} className="flex flex-col gap-0.5">
             <label className="text-xs text-gray-500">{getLabelMes(state.mesReferencia, i)}</label>
-            <InputMoney compact value={val} onChange={(v) => updateFaturamento12(i, v)} />
+            <CampoImportado imported={isImportado(`fat12-${i}`)}>
+              <InputMoney compact value={val} onChange={(v) => updateFaturamento12(i, v)} />
+            </CampoImportado>
           </div>
         ))}
       </div>

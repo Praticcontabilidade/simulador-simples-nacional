@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, Printer, Lock, Pencil } from "lucide-react";
 import { fmt, fmtPct } from "./ui";
 import { projetarAnual, parametros } from "../lib/calculos";
 import type { ResultadoCalculo } from "../lib/calculos";
@@ -13,7 +13,10 @@ interface Props {
   stateLP: StateLP;
   resultadoSN: ResultadoCalculo;
   resultadoLP: ResultadoLucroPresumido;
-  onVoltar: () => void;
+  onVoltar?: () => void;
+  /** Quando true, exibe a barra de topo de visualização somente-leitura (link/QR compartilhado). */
+  modoCompartilhado?: boolean;
+  onAbrirParaEditar?: () => void;
 }
 
 type SecaoId =
@@ -58,7 +61,15 @@ function TituloSecao({ children }: { children: string }) {
   );
 }
 
-export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onVoltar }: Props) {
+export function ModoApresentacao({
+  state,
+  stateLP,
+  resultadoSN,
+  resultadoLP,
+  onVoltar,
+  modoCompartilhado,
+  onAbrirParaEditar,
+}: Props) {
   const [ativas, setAtivas] = useState<Record<SecaoId, boolean>>({
     dados: true,
     faturamento: true,
@@ -95,21 +106,39 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
       {/* Barra de ações — some na impressão */}
       <div className="print:hidden bg-gray-100 border-b border-gray-200 px-4 py-3 sticky top-0 z-10">
         <div className="max-w-3xl mx-auto">
-          <div className="flex items-center justify-between mb-2">
-            <button
-              onClick={onVoltar}
-              className="flex items-center gap-1.5 text-sm text-gray-700 hover:text-gray-900 border border-gray-300 bg-white px-3 py-1.5 rounded-lg"
-            >
-              <ArrowLeft size={16} />
-              Voltar ao simulador
-            </button>
-            <button
-              onClick={() => window.print()}
-              className="flex items-center gap-1.5 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold px-4 py-1.5 rounded-lg"
-            >
-              <Printer size={16} />
-              Imprimir / Salvar em PDF
-            </button>
+          <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
+            {modoCompartilhado ? (
+              <div className="flex items-center gap-1.5 text-sm text-gray-600 font-medium">
+                <Lock size={14} />
+                Visualização compartilhada — somente leitura
+              </div>
+            ) : (
+              <button
+                onClick={onVoltar}
+                className="flex items-center gap-1.5 text-sm text-gray-700 hover:text-gray-900 border border-gray-300 bg-white px-3 py-1.5 rounded-lg"
+              >
+                <ArrowLeft size={16} />
+                Voltar ao simulador
+              </button>
+            )}
+            <div className="flex items-center gap-2">
+              {modoCompartilhado && onAbrirParaEditar && (
+                <button
+                  onClick={onAbrirParaEditar}
+                  className="flex items-center gap-1.5 bg-purple-700 hover:bg-purple-800 text-white text-sm font-semibold px-3 py-1.5 rounded-lg"
+                >
+                  <Pencil size={15} />
+                  Abrir para editar
+                </button>
+              )}
+              <button
+                onClick={() => window.print()}
+                className="flex items-center gap-1.5 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold px-4 py-1.5 rounded-lg"
+              >
+                <Printer size={16} />
+                Imprimir / Salvar em PDF
+              </button>
+            </div>
           </div>
           {/* Seleção de seções */}
           <div className="flex flex-wrap gap-x-4 gap-y-1">

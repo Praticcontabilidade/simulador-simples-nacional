@@ -1,4 +1,25 @@
 import type { ReactNode, ChangeEvent } from "react";
+import { Cloud } from "lucide-react";
+
+/**
+ * Envolve um campo para exibir um pequeno indicador de "preenchido por
+ * importação" (PDF). O indicador some assim que o valor é editado
+ * manualmente (ver useSimulador.isImportado / limparMarca).
+ */
+export function CampoImportado({ imported, children }: { imported?: boolean; children: ReactNode }) {
+  if (!imported) return <>{children}</>;
+  return (
+    <div className="relative w-full">
+      {children}
+      <span
+        className="absolute -top-1.5 -right-1.5 bg-blue-600 text-white rounded-full p-0.5 shadow z-10 flex items-center justify-center pointer-events-none"
+        title="Preenchido automaticamente por importação"
+      >
+        <Cloud size={10} strokeWidth={3} />
+      </span>
+    </div>
+  );
+}
 
 export function SectionHeader({ number, title }: { number: number; title: string }) {
   return (
