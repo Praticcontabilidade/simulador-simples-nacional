@@ -1,12 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   salvarSimulacao,
+  salvarDiagnostico,
   listarSimulacoes,
   carregarSimulacao,
   excluirSimulacao,
   limparHistorico,
 } from "./historico";
-import type { EstadoCompleto, ResumoSimulacao } from "./historico";
+import type { EstadoCompleto, ResumoSimulacao, EstadoDiagnostico, ResumoDiagnostico } from "./historico";
 
 // Simple localStorage mock
 const store: Record<string, string> = {};
@@ -97,9 +98,16 @@ describe("carregarSimulacao", () => {
   it("preserva o estado completo ao carregar", () => {
     const salva = salvarSimulacao("Cenário C", estadoBase, resumoBase);
     const carregada = carregarSimulacao(salva.id);
-    expect(carregada?.estado.simState.faturamentoMes).toBe(15000);
-    expect(carregada?.estado.stateLP.aliquotaISSPct).toBe(3);
-    expect(carregada?.resumo.totalSN).toBe(1200);
+    const estado = carregada?.estado as EstadoCompleto | undefined;
+    const resumo = carregada?.resumo as ResumoSimulacao | undefined;
+    expect(estado?.simState.faturamentoMes).toBe(15000);
+    expect(estado?.stateLP.aliquotaISSPct).toBe(3);
+    expect(resumo?.totalSN).toBe(1200);
+  });
+
+  it("marca tipo 'comparativo' por padrão", () => {
+    const salva = salvarSimulacao("Cenário D", estadoBase, resumoBase);
+    expect(salva.tipo).toBe("comparativo");
   });
 });
 
@@ -139,5 +147,66 @@ describe("localStorage vazio / corrompido", () => {
     store["simulador-sn:historico"] = "{ INVALIDO }}}";
     expect(() => listarSimulacoes()).not.toThrow();
     expect(listarSimulacoes()).toEqual([]);
+  });
+});
+
+describe("salvarDiagnostico", () => {
+  const estadoDiag: EstadoDiagnostico = {
+    input: { anexo: "I", situacao: "estabelecida", modo: "A", dasValor: 1200 },
+    resultado: {
+      sucesso: true,
+      faixaIdentificada: {
+        faixa: 1, de: 0, ate: 180000, aliquotaNominal: 0.04, parcelaDeduzir: 0,
+        irpj: 0.055, csll: 0.035, cofins: 0.1274, pis: 0.0276, cpp: 0.415, icms: 0.34, iss: 0, ipi: 0,
+      },
+      rbt12Estimado: 360000,
+      rbt12IndeterminadoNaFaixa1: false,
+      aliquotaEfetiva: 0.04,
+      faturamentoMesEstimado: 30000,
+      distanciaProximaFaixa: 0,
+      premissa: "estavel",
+      alertaLimite: null,
+    },
+  };
+  const resumoDiag: ResumoDiagnostico = { anexo: "I", faixa: 1, rbt12Estimado: 360000, aliquotaEfetiva: 0.04 };
+
+  it("salva com tipo 'diagnosticoReverso' e retorna o registro", () => {
+    const s = salvarDiagnostico("Diagnóstico maio", "Empresa X", estadoDiag, resumoDiag);
+    expect(s.tipo).toBe("diagnosticoReverso");
+    expect(s.nomeEmpresa).toBe("Empresa X");
+  });
+
+  it("aparece junto com simulações comparativas na listagem", () => {
+    salvarSimulacao("Comparativo", estadoBase, resumoBase);
+    salvarDiagnostico("Diagnóstico", "Empresa Y", estadoDiag, resumoDiag);
+    const lista = listarSimulacoes();
+    expect(lista).toHaveLength(2);
+    expect(lista.filter((s) => s.tipo === "diagnosticoReverso")).toHaveLength(1);
+  });
+
+  it("preserva o input e resultado do diagnóstico ao carregar", () => {
+    const salvo = salvarDiagnostico("Diagnóstico Z", "Empresa Z", estadoDiag, resumoDiag);
+    const carregado = carregarSimulacao(salvo.id);
+    const estado = carregado?.estado as EstadoDiagnostico | undefined;
+    expect(estado?.input.dasValor).toBe(1200);
+    expect(estado?.resultado.rbt12Estimado).toBe(360000);
+  });
+});
+
+describe("compatibilidade retroativa (registros salvos antes do campo 'tipo')", () => {
+  it("trata registros sem 'tipo' como 'comparativo' ao listar", () => {
+    const registroAntigo = {
+      id: "antigo-1",
+      nomeSimulacao: "Simulação Antiga",
+      nomeEmpresa: "Empresa Antiga",
+      dataSalva: new Date().toISOString(),
+      estado: estadoBase,
+      resumo: resumoBase,
+      // sem campo "tipo" — simula dado salvo antes desta feature existir
+    };
+    store["simulador-sn:historico"] = JSON.stringify([registroAntigo]);
+    const lista = listarSimulacoes();
+    expect(lista).toHaveLength(1);
+    expect(lista[0].tipo).toBe("comparativo");
   });
 });

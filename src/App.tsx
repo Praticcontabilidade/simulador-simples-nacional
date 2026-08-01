@@ -1,8 +1,9 @@
 import { useState, useCallback, useRef, type ChangeEvent } from "react";
-import { Save, History, Building2, FileUp, Presentation } from "lucide-react";
+import { Save, History, Building2, FileUp, Presentation, Search } from "lucide-react";
 import { useSimulador, type SimuladorState } from "./hooks/useSimulador";
 import { useSimuladorLP } from "./hooks/useSimuladorLP";
 import { useHistorico } from "./hooks/useHistorico";
+import { useDiagnosticoReverso } from "./hooks/useDiagnosticoReverso";
 import { SecaoDadosEmpresa } from "./components/SecaoDadosEmpresa";
 import { SecaoFaturamento12 } from "./components/SecaoFaturamento12";
 import { SecaoFaturamentoMes } from "./components/SecaoFaturamentoMes";
@@ -19,12 +20,13 @@ import { AlertaLimites } from "./components/AlertaLimites";
 import { ModalSalvar } from "./components/ModalSalvar";
 import { TelaHistorico } from "./components/TelaHistorico";
 import { ModoApresentacao } from "./components/ModoApresentacao";
+import { PaginaDiagnosticoReverso } from "./components/PaginaDiagnosticoReverso";
 import { Toast } from "./components/Toast";
 import { parsePGDAS } from "./lib/importarPGDAS";
 import { parseFolha } from "./lib/importarFolha";
 import type { SimulacaoSalva } from "./lib/historico";
 
-type Tela = "simulador" | "historico" | "apresentacao";
+type Tela = "simulador" | "historico" | "apresentacao" | "diagnostico";
 
 interface ToastState { mensagem: string; tipo: "sucesso" | "erro" }
 
@@ -34,7 +36,8 @@ export default function App() {
     updateSocio, adicionarSocio, removerSocio, carregarEstado, aplicarImportacao,
   } = useSimulador();
   const { stateLP, resultadoLP, updateLP, carregarEstadoLP } = useSimuladorLP(state);
-  const { simulacoes, salvar, excluir, limpar } = useHistorico();
+  const { simulacoes, salvar, salvarDiagnostico, excluir, limpar } = useHistorico();
+  const diagnostico = useDiagnosticoReverso();
 
   const [tela, setTela] = useState<Tela>("simulador");
   const [modalSalvarAberto, setModalSalvarAberto] = useState(false);
@@ -62,10 +65,41 @@ export default function App() {
   }
 
   function handleAbrir(s: SimulacaoSalva) {
-    carregarEstado(s.estado.simState);
-    carregarEstadoLP(s.estado.stateLP);
+    if (s.tipo === "diagnosticoReverso") return; // salvaguarda; roteado por handleAbrirDiagnostico
+    const estado = s.estado as { simState: SimuladorState; stateLP: typeof stateLP };
+    carregarEstado(estado.simState);
+    carregarEstadoLP(estado.stateLP);
     setTela("simulador");
     mostrarToast(`Simulação "${s.nomeSimulacao}" carregada.`);
+  }
+
+  function handleAbrirDiagnostico(s: SimulacaoSalva) {
+    const estado = s.estado as { input: typeof diagnostico.input };
+    diagnostico.update("anexo", estado.input.anexo);
+    diagnostico.update("situacao", estado.input.situacao);
+    diagnostico.update("modo", estado.input.modo);
+    diagnostico.update("dasValor", estado.input.dasValor);
+    diagnostico.update("faturamentoMes", estado.input.faturamentoMes ?? 0);
+    setTela("diagnostico");
+    mostrarToast(`Diagnóstico "${s.nomeSimulacao}" carregado.`);
+  }
+
+  function handleSalvarDiagnostico(nomeSimulacao: string, nomeEmpresa: string) {
+    const ok = salvarDiagnostico(
+      nomeSimulacao,
+      nomeEmpresa,
+      { input: diagnostico.input, resultado: diagnostico.resultado },
+      {
+        anexo: diagnostico.input.anexo,
+        faixa: diagnostico.resultado.faixaIdentificada?.faixa ?? null,
+        rbt12Estimado: diagnostico.resultado.rbt12Estimado,
+        aliquotaEfetiva: diagnostico.resultado.aliquotaEfetiva,
+      }
+    );
+    mostrarToast(
+      ok ? "Diagnóstico salvo com sucesso!" : "Não foi possível salvar o diagnóstico.",
+      ok ? "sucesso" : "erro"
+    );
   }
 
   async function handleImportarPDF(e: ChangeEvent<HTMLInputElement>) {
@@ -148,12 +182,28 @@ export default function App() {
     }
   }
 
+  if (tela === "diagnostico") {
+    return (
+      <>
+        <PaginaDiagnosticoReverso
+          state={diagnostico.state}
+          resultado={diagnostico.resultado}
+          update={diagnostico.update}
+          onSalvar={handleSalvarDiagnostico}
+          onVoltar={() => setTela("simulador")}
+        />
+        {toast && <Toast mensagem={toast.mensagem} tipo={toast.tipo} onFechar={() => setToast(null)} />}
+      </>
+    );
+  }
+
   if (tela === "historico") {
     return (
       <>
         <TelaHistorico
           simulacoes={simulacoes}
           onAbrir={handleAbrir}
+          onAbrirDiagnostico={handleAbrirDiagnostico}
           onExcluir={excluir}
           onLimpar={limpar}
           onVoltar={() => setTela("simulador")}
@@ -226,6 +276,14 @@ export default function App() {
               >
                 <Presentation size={16} />
                 <span className="hidden sm:inline">Apresentar</span>
+              </button>
+              <button
+                onClick={() => setTela("diagnostico")}
+                title="Diagnóstico reverso a partir da guia (DAS)"
+                className="flex items-center gap-1.5 bg-orange-600 hover:bg-orange-500 text-white text-sm px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <Search size={16} />
+                <span className="hidden sm:inline">Diagnóstico</span>
               </button>
               <button
                 onClick={() => setTela("historico")}

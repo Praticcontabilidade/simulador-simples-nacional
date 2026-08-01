@@ -1,11 +1,22 @@
 import type { SimuladorState } from "../hooks/useSimulador";
 import type { StateLP } from "../hooks/useSimuladorLP";
+import type { Anexo } from "./calculos";
+import type { InputDiagnostico, ResultadoDiagnostico } from "./diagnosticoReverso";
 
 const STORAGE_KEY = "simulador-sn:historico";
+
+export type TipoSimulacao = "comparativo" | "diagnosticoReverso";
 
 export interface ResumoSimulacao {
   totalSN: number;
   totalLP: number;
+}
+
+export interface ResumoDiagnostico {
+  anexo: Anexo;
+  faixa: number | null;
+  rbt12Estimado: number | null;
+  aliquotaEfetiva: number | null;
 }
 
 export interface EstadoCompleto {
@@ -13,20 +24,35 @@ export interface EstadoCompleto {
   stateLP: StateLP;
 }
 
+export interface EstadoDiagnostico {
+  input: InputDiagnostico;
+  resultado: ResultadoDiagnostico;
+}
+
 export interface SimulacaoSalva {
   id: string;
+  /** Ausente em registros salvos antes deste campo existir — tratar como "comparativo". */
+  tipo?: TipoSimulacao;
   nomeSimulacao: string;
   nomeEmpresa: string;
   dataSalva: string;
-  estado: EstadoCompleto;
-  resumo: ResumoSimulacao;
+  estado: EstadoCompleto | EstadoDiagnostico;
+  resumo: ResumoSimulacao | ResumoDiagnostico;
+}
+
+function gerarId(): string {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : String(Date.now());
 }
 
 function lerStorage(): SimulacaoSalva[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
-    return JSON.parse(raw) as SimulacaoSalva[];
+    const lista = JSON.parse(raw) as SimulacaoSalva[];
+    // Compatibilidade: registros salvos antes do campo "tipo" existir
+    return lista.map((s) => ({ ...s, tipo: s.tipo ?? "comparativo" }));
   } catch {
     return [];
   }
@@ -42,11 +68,31 @@ export function salvarSimulacao(
   resumo: ResumoSimulacao
 ): SimulacaoSalva {
   const nova: SimulacaoSalva = {
-    id: typeof crypto !== "undefined" && crypto.randomUUID
-      ? crypto.randomUUID()
-      : String(Date.now()),
+    id: gerarId(),
+    tipo: "comparativo",
     nomeSimulacao,
     nomeEmpresa: estado.simState.nomeEmpresa,
+    dataSalva: new Date().toISOString(),
+    estado,
+    resumo,
+  };
+  const lista = lerStorage();
+  lista.unshift(nova);
+  gravarStorage(lista);
+  return nova;
+}
+
+export function salvarDiagnostico(
+  nomeSimulacao: string,
+  nomeEmpresa: string,
+  estado: EstadoDiagnostico,
+  resumo: ResumoDiagnostico
+): SimulacaoSalva {
+  const nova: SimulacaoSalva = {
+    id: gerarId(),
+    tipo: "diagnosticoReverso",
+    nomeSimulacao,
+    nomeEmpresa,
     dataSalva: new Date().toISOString(),
     estado,
     resumo,

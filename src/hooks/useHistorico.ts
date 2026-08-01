@@ -1,12 +1,15 @@
 import { useState, useCallback } from "react";
 import {
   salvarSimulacao,
+  salvarDiagnostico,
   listarSimulacoes,
   excluirSimulacao,
   limparHistorico,
   type SimulacaoSalva,
   type EstadoCompleto,
   type ResumoSimulacao,
+  type EstadoDiagnostico,
+  type ResumoDiagnostico,
 } from "../lib/historico";
 
 export function useHistorico() {
@@ -38,6 +41,20 @@ export function useHistorico() {
     [atualizar]
   );
 
+  const salvarDiag = useCallback(
+    (nome: string, nomeEmpresa: string, estado: EstadoDiagnostico, resumo: ResumoDiagnostico): boolean => {
+      try {
+        salvarDiagnostico(nome, nomeEmpresa, estado, resumo);
+        atualizar();
+        return true;
+      } catch {
+        setErro("Não foi possível salvar o diagnóstico.");
+        return false;
+      }
+    },
+    [atualizar]
+  );
+
   const excluir = useCallback(
     (id: string) => {
       try {
@@ -59,5 +76,5 @@ export function useHistorico() {
     }
   }, [atualizar]);
 
-  return { simulacoes, salvar, excluir, limpar, erro };
+  return { simulacoes, salvar, salvarDiagnostico: salvarDiag, excluir, limpar, erro };
 }
