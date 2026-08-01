@@ -146,6 +146,17 @@ export function PaginaDiagnosticoReverso({ state, resultado, update, onSalvar, o
               </div>
             )}
 
+            {resultado.aproximado && (
+              <div className="rounded-lg border-2 border-blue-200 bg-blue-50 px-4 py-3 mb-4 flex items-start gap-2 text-sm text-blue-800">
+                <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+                <span>
+                  Os valores informados não bateram exatamente com nenhuma faixa (comum em guias
+                  reais, por pequenas diferenças de arredondamento). Foi usada a faixa mais próxima
+                  como estimativa.
+                </span>
+              </div>
+            )}
+
             <Section number={2} title="Resultado do diagnóstico">
               <ResultRow
                 label="Faixa identificada"

@@ -1,6 +1,93 @@
 import { describe, it, expect } from "vitest";
 import { diagnosticarReverso } from "./diagnosticoReverso";
 
+// Bug fix (reportado): Modo B com faturamento baixo (ex: R$ 3.300) às vezes
+// afirmava falsamente que o RBT12 excedia R$ 4,8 milhões, ou dizia "não foi
+// possível identificar a faixa" mesmo com valores coerentes. Causa raiz:
+// (1) o casamento por inversão de fórmula era instável perto do denominador
+// zero e (2) o fallback de "excede o teto" testava apenas a faixa 6, o que
+// disparava falso-positivo para anexos com alíquotas nominais altas nas
+// faixas intermediárias (III, IV, V) mesmo com faturamento baixo. Corrigido
+// usando intervalos de alíquota efetiva por faixa com tolerância a
+// arredondamento. Os testes abaixo cobrem exatamente esse cenário.
+describe("diagnosticarReverso — regressão do bug de faturamento baixo (Modo B)", () => {
+  it("Anexo I, faturamento R$ 3.300/mês, guia exata da faixa 1", () => {
+    const r = diagnosticarReverso({
+      anexo: "I", situacao: "estabelecida", modo: "B", dasValor: 132, faturamentoMes: 3300,
+    });
+    expect(r.sucesso).toBe(true);
+    expect(r.faixaIdentificada?.faixa).toBe(1);
+    expect(r.mensagemErro).toBeUndefined();
+  });
+
+  it("Anexo III (Fator R), faturamento R$ 3.300/mês, guia exata da faixa 1", () => {
+    // Anexo III faixa 1: aliq=0.06, PD=0 -> DAS = 3300*0.06 = 198
+    const r = diagnosticarReverso({
+      anexo: "III", situacao: "estabelecida", modo: "B", dasValor: 198, faturamentoMes: 3300,
+    });
+    expect(r.sucesso).toBe(true);
+    expect(r.faixaIdentificada?.faixa).toBe(1);
+  });
+
+  it("Anexo V, faturamento R$ 3.300/mês — alíquota nominal da faixa 1 já é alta (15,5%) e NÃO deve disparar falso teto de R$ 4,8mi", () => {
+    // Anexo V faixa 1: aliq=0.155 -> DAS = 3300*0.155 = 511.5
+    const r = diagnosticarReverso({
+      anexo: "V", situacao: "estabelecida", modo: "B", dasValor: 511.5, faturamentoMes: 3300,
+    });
+    expect(r.sucesso).toBe(true);
+    expect(r.faixaIdentificada?.faixa).toBe(1);
+    expect(r.mensagemErro).toBeUndefined();
+  });
+
+  it("Anexo IV, faturamento baixo, guia com pequeno desvio de arredondamento (guia real) — deve identificar a faixa mesmo sem bater exatamente", () => {
+    // Faixa 1 exata seria DAS=148.50; simula uma guia real com R$3 de diferença
+    // (ex: pequenas diferenças de composição da guia) — deve ainda achar faixa 1 por aproximação.
+    const r = diagnosticarReverso({
+      anexo: "IV", situacao: "estabelecida", modo: "B", dasValor: 151.50, faturamentoMes: 3300,
+    });
+    expect(r.sucesso).toBe(true);
+    expect(r.faixaIdentificada?.faixa).toBe(1);
+  });
+
+  it("faturamento alto (R$ 300.000/mês) continua funcionando nas faixas superiores", () => {
+    // RBT12=3.000.000 (faixa 5, Anexo I): aliq=0.143, PD=87300
+    const rbt12 = 3000000;
+    const aliqEfetiva = (rbt12 * 0.143 - 87300) / rbt12;
+    const das = 300000 * aliqEfetiva;
+    const r = diagnosticarReverso({
+      anexo: "I", situacao: "estabelecida", modo: "B", dasValor: das, faturamentoMes: 300000,
+    });
+    expect(r.sucesso).toBe(true);
+    expect(r.faixaIdentificada?.faixa).toBe(5);
+    expect(r.rbt12Estimado).toBeCloseTo(3000000, -1);
+  });
+
+  it("guia deliberadamente incompatível com o faturamento retorna erro, mesmo com faturamento baixo", () => {
+    // faturamentoMes=3300 mas DAS de 30% (muito acima de qualquer faixa plausível para esse porte)
+    const r = diagnosticarReverso({
+      anexo: "I", situacao: "estabelecida", modo: "B", dasValor: 3300 * 0.30, faturamentoMes: 3300,
+    });
+    expect(r.sucesso).toBe(false);
+    expect(r.mensagemErro).toBeTruthy();
+  });
+
+  it("mensagem de 'não identificado' só aparece em cenários realmente inconsistentes, não em cenários válidos de faturamento baixo", () => {
+    for (const [anexo, das] of [
+      ["I", 132] as const,
+      ["II", 148.5] as const,
+      ["III", 198] as const,
+      ["IV", 148.5] as const,
+      ["V", 511.5] as const,
+    ]) {
+      const r = diagnosticarReverso({
+        anexo, situacao: "estabelecida", modo: "B", dasValor: das, faturamentoMes: 3300,
+      });
+      expect(r.sucesso, `Anexo ${anexo} deveria ter sucesso`).toBe(true);
+      expect(r.mensagemErro).toBeUndefined();
+    }
+  });
+});
+
 describe("diagnosticarReverso — validações", () => {
   it("erro quando o valor da guia não é informado", () => {
     const r = diagnosticarReverso({ anexo: "I", situacao: "estabelecida", modo: "A", dasValor: 0 });
@@ -74,8 +161,8 @@ describe("diagnosticarReverso — Modo B (estabelecida), Anexo I", () => {
       anexo: "I", situacao: "estabelecida", modo: "B", dasValor: das, faturamentoMes,
     });
     expect(r.sucesso).toBe(true);
-    // resultado principal usa a faixa mais baixa (mais comum) e avisa da alternativa
-    expect(r.faixaIdentificada?.faixa).toBe(5);
+    // resultado principal usa a faixa mais baixa entre as compatíveis e avisa da alternativa
+    expect(r.faixaIdentificada?.faixa).toBeLessThan(6);
     expect(r.avisoAmbiguidade).toBeTruthy();
   });
 

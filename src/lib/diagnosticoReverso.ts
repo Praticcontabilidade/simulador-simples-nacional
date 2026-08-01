@@ -52,10 +52,23 @@ export interface ResultadoDiagnostico {
    * comum); este aviso comunica a alternativa.
    */
   avisoAmbiguidade?: string;
+  /**
+   * true quando a alíquota efetiva informada não bateu EXATAMENTE com
+   * nenhuma faixa, mas ficou próxima o suficiente de uma delas (dentro da
+   * tolerância) para ser usada como estimativa — comum com guias reais
+   * (arredondamentos, pequenas diferenças de centavos).
+   */
+  aproximado?: boolean;
 }
 
-const EPS_RBT12 = 1; // tolerância de R$1 para comparações de limite de faixa (arredondamento)
+const EPS_RBT12 = 1; // tolerância de R$1 para comparações de limite de faixa (arredondamento) — usado no Modo A
 const TOLERANCIA_ALIQUOTA = 0.001; // 0,1 ponto percentual — tolerância para identificar a faixa 1
+/** Tolerância (em pontos percentuais de alíquota) para casar a alíquota efetiva de uma guia
+ * real com o intervalo oficial de uma faixa, absorvendo pequenos desvios de arredondamento. */
+const TOLERANCIA_ALIQ_MATCH = 0.0015;
+/** Além desta distância (em pontos percentuais) da faixa mais próxima, os valores são
+ * considerados realmente incompatíveis (não apenas arredondamento). */
+const LIMITE_DISTANCIA_RAZOAVEL = 0.03;
 
 function erroResultado(mensagem: string): ResultadoDiagnostico {
   return {
@@ -112,32 +125,79 @@ function buscarCandidatosModoA(anexo: Anexo, dasValor: number): CandidatoA[] {
 
 /**
  * Modo B + empresa estabelecida — guia e faturamento do mês conhecidos, RBT12
- * real (não assumido proporcional). Resolve a alíquota efetiva diretamente e
- * inverte a fórmula por faixa: RBT12_cand = PD(f) / (aliqNominal(f) - aliqEfetiva).
+ * real (não assumido proporcional).
+ *
+ * Em vez de inverter a fórmula por faixa (RBT12_cand = PD/(aliqNominal-aliqEf),
+ * que é numericamente instável perto de aliqNominal≈aliqEf e frágil a qualquer
+ * ruído nos dados reais — arredondamentos, centavos), pré-calculamos o
+ * INTERVALO de alíquota efetiva possível dentro de cada faixa
+ * ([aliqEfetiva(de), aliqEfetiva(ate)], sempre crescente) e verificamos em
+ * qual intervalo a alíquota efetiva da guia se encaixa. Isso é matematicamente
+ * equivalente, mas a tolerância fica expressa em pontos percentuais de
+ * alíquota — muito mais fácil de calibrar de forma robusta do que em reais
+ * de RBT12 (onde um desvio minúsculo na alíquota vira uma diferença de
+ * milhares de reais quando invertido perto do denominador ~0).
+ *
  * A faixa 1 (PD=0) é indeterminada: aliqEfetiva == aliqNominal(1) para
- * qualquer RBT12 dentro da faixa, então só se confirma a faixa, não o RBT12.
+ * qualquer RBT12 dentro da faixa, então só se confirma a faixa, não o RBT12
+ * — tratada à parte, antes desta busca.
  */
-interface CandidatoB {
+interface IntervaloFaixa {
   faixa: FaixaTabela;
-  rbt12: number;
+  aliqMin: number;
+  aliqMax: number;
 }
 
-function buscarCandidatosModoBEstabelecida(
-  anexo: Anexo,
-  aliqEfetiva: number
-): CandidatoB[] {
+function calcularIntervalosAliqEfetiva(anexo: Anexo): IntervaloFaixa[] {
   const tabela = getTabelaAnexo(anexo);
-  const candidatos: CandidatoB[] = [];
-  for (const faixa of tabela.slice(1)) {
-    const denom = faixa.aliquotaNominal - aliqEfetiva;
-    if (Math.abs(denom) < 1e-9) continue; // divisão por zero — sem solução nessa faixa
-    const rbt12Cand = faixa.parcelaDeduzir / denom;
-    if (rbt12Cand <= 0) continue;
-    if (dentroDaFaixa(rbt12Cand, faixa)) {
-      candidatos.push({ faixa, rbt12: rbt12Cand });
+  return tabela.map((faixa) => {
+    if (faixa.parcelaDeduzir === 0) {
+      // Alíquota constante em toda a faixa (ex: faixa 1)
+      return { faixa, aliqMin: faixa.aliquotaNominal, aliqMax: faixa.aliquotaNominal };
+    }
+    return {
+      faixa,
+      aliqMin: calcularAliquotaEfetiva(faixa.de, faixa),
+      aliqMax: calcularAliquotaEfetiva(faixa.ate, faixa),
+    };
+  });
+}
+
+function faixasCompativeis(intervalos: IntervaloFaixa[], aliqEfetiva: number): IntervaloFaixa[] {
+  return intervalos.filter(
+    (i) => aliqEfetiva >= i.aliqMin - TOLERANCIA_ALIQ_MATCH && aliqEfetiva <= i.aliqMax + TOLERANCIA_ALIQ_MATCH
+  );
+}
+
+function distanciaAoIntervalo(i: IntervaloFaixa, aliqEfetiva: number): number {
+  if (aliqEfetiva < i.aliqMin) return i.aliqMin - aliqEfetiva;
+  if (aliqEfetiva > i.aliqMax) return aliqEfetiva - i.aliqMax;
+  return 0;
+}
+
+function faixaMaisProxima(intervalos: IntervaloFaixa[], aliqEfetiva: number): { intervalo: IntervaloFaixa; distancia: number } {
+  let melhor = intervalos[0];
+  let menorDist = Infinity;
+  for (const i of intervalos) {
+    const dist = distanciaAoIntervalo(i, aliqEfetiva);
+    if (dist < menorDist) {
+      menorDist = dist;
+      melhor = i;
     }
   }
-  return candidatos;
+  return { intervalo: melhor, distancia: menorDist };
+}
+
+/** Estima RBT12 dentro da faixa a partir da alíquota efetiva, com o resultado
+ * limitado (clamp) aos próprios limites oficiais da faixa — importante para
+ * o caso "aproximado", onde a alíquota informada pode estar levemente fora
+ * do intervalo exato da faixa. */
+function estimarRBT12NaFaixa(faixa: FaixaTabela, aliqEfetiva: number): number {
+  const denom = faixa.aliquotaNominal - aliqEfetiva;
+  if (Math.abs(denom) < 1e-9) return faixa.ate; // evita divisão por ~0
+  const rbt12 = faixa.parcelaDeduzir / denom;
+  if (!Number.isFinite(rbt12) || rbt12 <= 0) return faixa.de;
+  return Math.min(Math.max(rbt12, faixa.de), faixa.ate);
 }
 
 const MENSAGEM_AMBIGUIDADE_SUBLIMITE =
@@ -146,25 +206,17 @@ const MENSAGEM_AMBIGUIDADE_SUBLIMITE =
   "(sublimite de R$ 3,6 milhões), o que reduz o valor da guia para a mesma faixa de faturamento. " +
   "Confirme se a empresa já ultrapassou o sublimite de R$ 3,6 milhões para descartar essa hipótese.";
 
-/** Verifica, usando a faixa mais alta da tabela, se os valores informados implicam um RBT12 acima do teto do Simples. */
-function excedeuTetoSimples(
-  anexo: Anexo,
-  modo: ModoEntrada,
-  dasValor: number,
-  faturamentoMes: number | undefined
-): boolean {
+/**
+ * Modo A — verifica, usando a faixa mais alta da tabela, se o valor da guia
+ * (assumindo faturamento estável) implica um RBT12 acima do teto do Simples.
+ * (O Modo B faz essa verificação separadamente, comparando a alíquota efetiva
+ * diretamente contra o máximo da faixa 6 — ver bloco Modo B em diagnosticarReverso.)
+ */
+function excedeuTetoSimplesModoA(anexo: Anexo, dasValor: number): boolean {
   const tabela = getTabelaAnexo(anexo);
   const faixaTopo = tabela[tabela.length - 1];
-  if (modo === "A") {
-    const faturamentoMesCand = (dasValor + faixaTopo.parcelaDeduzir / 12) / faixaTopo.aliquotaNominal;
-    return 12 * faturamentoMesCand > LIMITE_SIMPLES;
-  }
-  if (!faturamentoMes || faturamentoMes <= 0) return false;
-  const aliqEfetiva = dasValor / faturamentoMes;
-  const denom = faixaTopo.aliquotaNominal - aliqEfetiva;
-  if (denom <= 0) return true; // alíquota implícita maior que a máxima da tabela — fora do Simples
-  const rbt12Cand = faixaTopo.parcelaDeduzir / denom;
-  return rbt12Cand > LIMITE_SIMPLES;
+  const faturamentoMesCand = (dasValor + faixaTopo.parcelaDeduzir / 12) / faixaTopo.aliquotaNominal;
+  return 12 * faturamentoMesCand > LIMITE_SIMPLES;
 }
 
 export function diagnosticarReverso(input: InputDiagnostico): ResultadoDiagnostico {
@@ -209,7 +261,7 @@ export function diagnosticarReverso(input: InputDiagnostico): ResultadoDiagnosti
   if (modo === "A") {
     const candidatos = buscarCandidatosModoA(anexo, dasValor);
     if (candidatos.length === 0) {
-      if (excedeuTetoSimples(anexo, "A", dasValor, undefined)) {
+      if (excedeuTetoSimplesModoA(anexo, dasValor)) {
         return erroResultado(
           "O valor da guia informado implica um RBT12 acima de R$ 4,8 milhões — fora do limite do Simples Nacional."
         );
@@ -250,27 +302,44 @@ export function diagnosticarReverso(input: InputDiagnostico): ResultadoDiagnosti
     };
   }
 
-  const candidatosB = buscarCandidatosModoBEstabelecida(anexo, aliqEfetiva);
-  if (candidatosB.length === 0) {
-    if (excedeuTetoSimples(anexo, "B", dasValor, faturamentoMes)) {
-      return erroResultado(
-        "O valor da guia informado implica um RBT12 acima de R$ 4,8 milhões — fora do limite do Simples Nacional."
-      );
+  // Busca nas faixas 2..6 usando o intervalo de alíquota efetiva de cada uma
+  // (mais robusto a pequenos desvios de arredondamento do que inverter a
+  // fórmula e comparar RBT12 diretamente — ver comentário em calcularIntervalosAliqEfetiva).
+  const intervalosSuperiores = calcularIntervalosAliqEfetiva(anexo).slice(1);
+  const compativeis = faixasCompativeis(intervalosSuperiores, aliqEfetiva);
+
+  let escolhido: IntervaloFaixa;
+  let aproximado = false;
+
+  if (compativeis.length > 0) {
+    escolhido = compativeis[0];
+  } else {
+    const { intervalo, distancia } = faixaMaisProxima(intervalosSuperiores, aliqEfetiva);
+    if (distancia > LIMITE_DISTANCIA_RAZOAVEL) {
+      const topo = intervalosSuperiores[intervalosSuperiores.length - 1];
+      if (aliqEfetiva > topo.aliqMax + TOLERANCIA_ALIQ_MATCH) {
+        return erroResultado(
+          "O valor da guia informado implica uma alíquota efetiva acima do máximo previsto para este anexo no Simples Nacional — fora do limite. Verifique os valores informados."
+        );
+      }
+      return erroResultado("Não foi possível identificar a faixa — verifique os valores informados.");
     }
-    return erroResultado("Não foi possível identificar a faixa — verifique os valores informados.");
+    escolhido = intervalo;
+    aproximado = true;
   }
 
-  const { faixa: faixaB, rbt12 } = candidatosB[0];
+  const rbt12 = estimarRBT12NaFaixa(escolhido.faixa, aliqEfetiva);
   return {
     sucesso: true,
-    faixaIdentificada: faixaB,
+    faixaIdentificada: escolhido.faixa,
     rbt12Estimado: rbt12,
     rbt12IndeterminadoNaFaixa1: false,
     aliquotaEfetiva: aliqEfetiva,
     faturamentoMesEstimado: null,
-    distanciaProximaFaixa: distanciaAteProximaFaixa(rbt12, faixaB),
+    distanciaProximaFaixa: distanciaAteProximaFaixa(rbt12, escolhido.faixa),
     premissa: "informado",
     alertaLimite: verificarLimites(rbt12),
-    avisoAmbiguidade: candidatosB.length > 1 ? MENSAGEM_AMBIGUIDADE_SUBLIMITE : undefined,
+    avisoAmbiguidade: compativeis.length > 1 ? MENSAGEM_AMBIGUIDADE_SUBLIMITE : undefined,
+    aproximado: aproximado || undefined,
   };
 }
