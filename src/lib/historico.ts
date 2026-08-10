@@ -1,6 +1,7 @@
 import type { SimuladorState } from "../hooks/useSimulador";
 import type { StateLP } from "../hooks/useSimuladorLP";
 import type { Anexo } from "./calculos";
+import type { Recomendacao } from "./calculosReformaHibrido";
 import type { InputDiagnostico, ResultadoDiagnostico } from "./diagnosticoReverso";
 
 const STORAGE_KEY = "simulador-sn:historico";
@@ -19,9 +20,20 @@ export interface ResumoDiagnostico {
   aliquotaEfetiva: number | null;
 }
 
+/** Módulo da Reforma Tributária — ausente em simulações salvas antes dele existir. */
+export interface EstadoReforma {
+  comprasInsumosMes: number;
+  percentualB2B: number;
+  redutorSetorial: number;
+  recomendacao: Recomendacao;
+  vantagemLiquida: number;
+}
+
 export interface EstadoCompleto {
   simState: SimuladorState & { nomeEmpresa: string };
   stateLP: StateLP;
+  /** Opcional: registros anteriores a este módulo não possuem o campo. */
+  reforma?: EstadoReforma;
 }
 
 export interface EstadoDiagnostico {

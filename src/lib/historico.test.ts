@@ -7,7 +7,13 @@ import {
   excluirSimulacao,
   limparHistorico,
 } from "./historico";
-import type { EstadoCompleto, ResumoSimulacao, EstadoDiagnostico, ResumoDiagnostico } from "./historico";
+import type {
+  EstadoCompleto,
+  ResumoSimulacao,
+  EstadoDiagnostico,
+  ResumoDiagnostico,
+  EstadoReforma,
+} from "./historico";
 
 // Simple localStorage mock
 const store: Record<string, string> = {};
@@ -208,5 +214,69 @@ describe("compatibilidade retroativa (registros salvos antes do campo 'tipo')", 
     const lista = listarSimulacoes();
     expect(lista).toHaveLength(1);
     expect(lista[0].tipo).toBe("comparativo");
+  });
+});
+
+describe("módulo da Reforma Tributária no histórico", () => {
+  const estadoReforma: EstadoReforma = {
+    comprasInsumosMes: 200_000,
+    percentualB2B: 0.85,
+    redutorSetorial: 0,
+    recomendacao: "HIBRIDO_CREDITO",
+    vantagemLiquida: 19_057.21,
+  };
+
+  it("persiste e recupera o campo 'reforma' quando ele existe", () => {
+    const salva = salvarSimulacao(
+      "Com reforma",
+      { ...estadoBase, reforma: estadoReforma },
+      resumoBase
+    );
+    const estado = carregarSimulacao(salva.id)?.estado as EstadoCompleto | undefined;
+    expect(estado?.reforma?.percentualB2B).toBe(0.85);
+    expect(estado?.reforma?.recomendacao).toBe("HIBRIDO_CREDITO");
+    expect(estado?.reforma?.vantagemLiquida).toBeCloseTo(19_057.21, 2);
+  });
+
+  it("abre registro antigo (sem o campo 'reforma') sem quebrar, tratando-o como ausente", () => {
+    const registroAntigo = {
+      id: "antigo-sem-reforma",
+      tipo: "comparativo",
+      nomeSimulacao: "Simulação anterior à Reforma",
+      nomeEmpresa: "Empresa Antiga",
+      dataSalva: new Date().toISOString(),
+      estado: estadoBase, // estadoBase não possui a chave "reforma"
+      resumo: resumoBase,
+    };
+    store["simulador-sn:historico"] = JSON.stringify([registroAntigo]);
+
+    expect(() => listarSimulacoes()).not.toThrow();
+    const carregada = carregarSimulacao("antigo-sem-reforma");
+    expect(carregada).not.toBeNull();
+
+    const estado = carregada?.estado as EstadoCompleto;
+    expect(estado.reforma).toBeUndefined();
+    // O restante do estado continua íntegro e utilizável
+    expect(estado.simState.faturamentoMes).toBe(15000);
+    expect(estado.stateLP.aliquotaISSPct).toBe(3);
+  });
+
+  it("registro antigo alimenta a aba da Reforma com o estado inicial zerado", () => {
+    const registroAntigo = {
+      id: "antigo-2",
+      tipo: "comparativo",
+      nomeSimulacao: "Antiga",
+      nomeEmpresa: "Empresa",
+      dataSalva: new Date().toISOString(),
+      estado: estadoBase,
+      resumo: resumoBase,
+    };
+    store["simulador-sn:historico"] = JSON.stringify([registroAntigo]);
+    const estado = carregarSimulacao("antigo-2")?.estado as EstadoCompleto;
+
+    // Mesma normalização aplicada por carregarEstadoReforma no hook
+    const zerado = { comprasInsumosMes: 0, percentualB2B: 0, redutorSetorial: 0 };
+    const aplicado = { ...zerado, ...(estado.reforma ?? {}) };
+    expect(aplicado).toEqual(zerado);
   });
 });

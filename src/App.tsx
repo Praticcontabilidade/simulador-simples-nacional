@@ -1,9 +1,10 @@
 import { useState, useCallback, useRef, type ChangeEvent } from "react";
-import { Save, History, Building2, FileUp, Presentation, Search } from "lucide-react";
+import { Save, History, Building2, FileUp, Presentation, Search, Scale } from "lucide-react";
 import { useSimulador, type SimuladorState } from "./hooks/useSimulador";
 import { useSimuladorLP } from "./hooks/useSimuladorLP";
 import { useHistorico } from "./hooks/useHistorico";
 import { useDiagnosticoReverso } from "./hooks/useDiagnosticoReverso";
+import { useReformaHibrido, type StateReforma } from "./hooks/useReformaHibrido";
 import { SecaoDadosEmpresa } from "./components/SecaoDadosEmpresa";
 import { SecaoFaturamento12 } from "./components/SecaoFaturamento12";
 import { SecaoFaturamentoMes } from "./components/SecaoFaturamentoMes";
@@ -21,12 +22,13 @@ import { ModalSalvar } from "./components/ModalSalvar";
 import { TelaHistorico } from "./components/TelaHistorico";
 import { ModoApresentacao } from "./components/ModoApresentacao";
 import { PaginaDiagnosticoReverso } from "./components/PaginaDiagnosticoReverso";
+import { PaginaReformaHibrida } from "./components/PaginaReformaHibrida";
 import { Toast } from "./components/Toast";
 import { parsePGDAS } from "./lib/importarPGDAS";
 import { parseFolha } from "./lib/importarFolha";
-import type { SimulacaoSalva } from "./lib/historico";
+import type { SimulacaoSalva, EstadoReforma } from "./lib/historico";
 
-type Tela = "simulador" | "historico" | "apresentacao" | "diagnostico";
+type Tela = "simulador" | "historico" | "apresentacao" | "diagnostico" | "reforma";
 
 interface ToastState { mensagem: string; tipo: "sucesso" | "erro" }
 
@@ -38,6 +40,7 @@ export default function App() {
   const { stateLP, resultadoLP, updateLP, carregarEstadoLP } = useSimuladorLP(state);
   const { simulacoes, salvar, salvarDiagnostico, excluir, limpar } = useHistorico();
   const diagnostico = useDiagnosticoReverso();
+  const reforma = useReformaHibrido(state.anexo, resultado.rbt12Considerado, state.faturamentoMes);
 
   const [tela, setTela] = useState<Tela>("simulador");
   const [modalSalvarAberto, setModalSalvarAberto] = useState(false);
@@ -52,9 +55,16 @@ export default function App() {
   }, []);
 
   function handleSalvar(nomeSimulacao: string) {
+    const estadoReforma: EstadoReforma = {
+      comprasInsumosMes: reforma.stateReforma.comprasInsumosMes,
+      percentualB2B: reforma.stateReforma.percentualB2B,
+      redutorSetorial: reforma.stateReforma.redutorSetorial,
+      recomendacao: reforma.resultado.recomendacao,
+      vantagemLiquida: reforma.resultado.vantagemLiquida,
+    };
     const ok = salvar(
       nomeSimulacao,
-      { simState: state, stateLP },
+      { simState: state, stateLP, reforma: estadoReforma },
       { totalSN: resultado.totalTributosEncargos, totalLP: resultadoLP.totalTributosEncargos }
     );
     setModalSalvarAberto(false);
@@ -66,9 +76,15 @@ export default function App() {
 
   function handleAbrir(s: SimulacaoSalva) {
     if (s.tipo === "diagnosticoReverso") return; // salvaguarda; roteado por handleAbrirDiagnostico
-    const estado = s.estado as { simState: SimuladorState; stateLP: typeof stateLP };
+    const estado = s.estado as {
+      simState: SimuladorState;
+      stateLP: typeof stateLP;
+      reforma?: Partial<StateReforma>;
+    };
     carregarEstado(estado.simState);
     carregarEstadoLP(estado.stateLP);
+    // Registros salvos antes do módulo da Reforma não têm o campo: zera a aba.
+    reforma.carregarEstadoReforma(estado.reforma);
     setTela("simulador");
     mostrarToast(`Simulação "${s.nomeSimulacao}" carregada.`);
   }
@@ -197,6 +213,30 @@ export default function App() {
     );
   }
 
+  if (tela === "reforma") {
+    return (
+      <>
+        <PaginaReformaHibrida
+          anexo={state.anexo}
+          rbt12Considerado={resultado.rbt12Considerado}
+          faturamentoMes={state.faturamentoMes}
+          stateReforma={reforma.stateReforma}
+          resultado={reforma.resultado}
+          pontoB2B={reforma.pontoB2B}
+          pontoInsumos={reforma.pontoInsumos}
+          sensibilidade={reforma.sensibilidade}
+          parametros={reforma.parametros}
+          updateReforma={reforma.updateReforma}
+          updateParametro={reforma.updateParametro}
+          updateFracaoAnexo={reforma.updateFracaoAnexo}
+          restaurarParametros={reforma.restaurarParametros}
+          onVoltar={() => setTela("simulador")}
+        />
+        {toast && <Toast mensagem={toast.mensagem} tipo={toast.tipo} onFechar={() => setToast(null)} />}
+      </>
+    );
+  }
+
   if (tela === "historico") {
     return (
       <>
@@ -276,6 +316,14 @@ export default function App() {
               >
                 <Presentation size={16} />
                 <span className="hidden sm:inline">Apresentar</span>
+              </button>
+              <button
+                onClick={() => setTela("reforma")}
+                title="Reforma Tributária — DAS unificado × regime híbrido (IBS/CBS)"
+                className="flex items-center gap-1.5 bg-teal-700 hover:bg-teal-600 text-white text-sm px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <Scale size={16} />
+                <span className="hidden sm:inline">Reforma</span>
               </button>
               <button
                 onClick={() => setTela("diagnostico")}

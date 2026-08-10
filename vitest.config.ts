@@ -16,6 +16,7 @@ export default defineConfig({
         __dirname,
         "parametros-lucro-presumido.json"
       ),
+      "../../parametros-reforma.json": resolve(__dirname, "parametros-reforma.json"),
     },
   },
 });
