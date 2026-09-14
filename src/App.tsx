@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, type ChangeEvent } from "react";
 import { Save, History, Building2, FileUp, Presentation, Search, Scale } from "lucide-react";
 import { useSimulador, type SimuladorState } from "./hooks/useSimulador";
 import { useSimuladorLP } from "./hooks/useSimuladorLP";
+import { useSimuladorLR } from "./hooks/useSimuladorLR";
 import { useHistorico } from "./hooks/useHistorico";
 import { useDiagnosticoReverso } from "./hooks/useDiagnosticoReverso";
 import { useReformaHibrido, type StateReforma } from "./hooks/useReformaHibrido";
@@ -16,6 +17,7 @@ import { SecaoFuncionarios } from "./components/SecaoFuncionarios";
 import { SecaoResumo } from "./components/SecaoResumo";
 import { SecaoProjecao } from "./components/SecaoProjecao";
 import { SecaoLucroPresumido } from "./components/SecaoLucroPresumido";
+import { SecaoLucroReal } from "./components/SecaoLucroReal";
 import { SecaoComparativo } from "./components/SecaoComparativo";
 import { AlertaLimites } from "./components/AlertaLimites";
 import { ModalSalvar } from "./components/ModalSalvar";
@@ -38,6 +40,7 @@ export default function App() {
     updateSocio, adicionarSocio, removerSocio, carregarEstado, aplicarImportacao,
   } = useSimulador();
   const { stateLP, resultadoLP, updateLP, carregarEstadoLP } = useSimuladorLP(state);
+  const { stateLR, resultadoLR, updateLR, carregarEstadoLR } = useSimuladorLR(state, stateLP, resultadoLP);
   const { simulacoes, salvar, salvarDiagnostico, excluir, limpar } = useHistorico();
   const diagnostico = useDiagnosticoReverso();
   const reforma = useReformaHibrido(state.anexo, resultado.rbt12Considerado, state.faturamentoMes);
@@ -64,8 +67,12 @@ export default function App() {
     };
     const ok = salvar(
       nomeSimulacao,
-      { simState: state, stateLP, reforma: estadoReforma },
-      { totalSN: resultado.totalTributosEncargos, totalLP: resultadoLP.totalTributosEncargos }
+      { simState: state, stateLP, stateLR, reforma: estadoReforma },
+      {
+        totalSN: resultado.totalTributosEncargos,
+        totalLP: resultadoLP.totalTributosEncargos,
+        totalLR: resultadoLR.totalTributosEncargos,
+      }
     );
     setModalSalvarAberto(false);
     mostrarToast(
@@ -79,10 +86,13 @@ export default function App() {
     const estado = s.estado as {
       simState: SimuladorState;
       stateLP: typeof stateLP;
+      stateLR?: Partial<typeof stateLR>;
       reforma?: Partial<StateReforma>;
     };
     carregarEstado(estado.simState);
     carregarEstadoLP(estado.stateLP);
+    // Registros salvos antes do módulo do Lucro Real não têm o campo: volta ao padrão.
+    carregarEstadoLR(estado.stateLR);
     // Registros salvos antes do módulo da Reforma não têm o campo: zera a aba.
     reforma.carregarEstadoReforma(estado.reforma);
     setTela("simulador");
@@ -274,7 +284,7 @@ export default function App() {
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <h1 className="text-xl font-bold tracking-tight">Simulador de Tributação</h1>
-              <p className="text-blue-300 text-sm mt-0.5">Simples Nacional × Lucro Presumido</p>
+              <p className="text-blue-300 text-sm mt-0.5">Simples Nacional × Lucro Presumido × Lucro Real</p>
             </div>
             <div className="flex items-center gap-2 shrink-0 flex-wrap">
               <input
@@ -410,6 +420,19 @@ export default function App() {
           updateLP={updateLP}
         />
 
+        {/* Lucro Real */}
+        <div className="mt-6 mb-2">
+          <p className="text-xs font-bold text-indigo-800 uppercase tracking-widest mb-3 px-1">— Lucro Real —</p>
+        </div>
+        <SecaoLucroReal
+          stateLR={stateLR}
+          stateLP={stateLP}
+          simState={state}
+          resultado={resultadoLR}
+          updateLR={updateLR}
+          updateLP={updateLP}
+        />
+
         {/* Comparativo */}
         <div className="mt-2 mb-2">
           <p className="text-xs font-bold text-orange-700 uppercase tracking-widest mb-3 px-1">— Comparativo —</p>
@@ -417,6 +440,7 @@ export default function App() {
         <SecaoComparativo
           resultadoSN={resultado}
           resultadoLP={resultadoLP}
+          resultadoLR={resultadoLR}
           faturamentoMes={state.faturamentoMes}
           pagaProLabore={state.pagaProLabore}
         />

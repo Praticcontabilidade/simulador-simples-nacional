@@ -52,6 +52,24 @@ export function atividadeIncideISS(atividade: AtividadeLP): boolean {
   return ATIVIDADES_ISS.includes(atividade);
 }
 
+export interface ResultadoIRPJ {
+  irpjSemAdicional: number;
+  irpjAdicional: number;
+  irpj: number;
+}
+
+/**
+ * IRPJ de 15% sobre a base informada, mais adicional de 10% sobre a parcela que
+ * exceder o limite mensal (R$ 20.000). Compartilhado por Lucro Presumido (base
+ * de presuncao) e Lucro Real (lucro apurado no mes).
+ */
+export function calcularIRPJComAdicional(base: number): ResultadoIRPJ {
+  const { irpj } = parametrosLP;
+  const irpjSemAdicional = base * irpj.aliquota;
+  const irpjAdicional = Math.max(0, base - irpj.limiteMensalAdicional) * irpj.adicional;
+  return { irpjSemAdicional, irpjAdicional, irpj: irpjSemAdicional + irpjAdicional };
+}
+
 export interface ResultadoImpostosLP {
   basePresuncaoIRPJ: number;
   basePresuncaoCSLL: number;
@@ -72,15 +90,14 @@ export function calcularImpostosLP(
   aliquotaICMSPct: number,
   aliquotaISSPct: number
 ): ResultadoImpostosLP {
-  const { atividades, irpj, csll, pisCumulativo, cofinsCumulativo } = parametrosLP;
+  const { atividades, csll, pisCumulativo, cofinsCumulativo } = parametrosLP;
   const atv = atividades[atividade];
 
   const basePresuncaoIRPJ = faturamentoMes * atv.presuncaoIRPJ;
   const basePresuncaoCSLL = faturamentoMes * atv.presuncaoCSLL;
 
-  const irpjSemAdicional = basePresuncaoIRPJ * irpj.aliquota;
-  const irpjAdicional = Math.max(0, basePresuncaoIRPJ - irpj.limiteMensalAdicional) * irpj.adicional;
-  const irpjTotal = irpjSemAdicional + irpjAdicional;
+  const { irpjSemAdicional, irpjAdicional, irpj: irpjTotal } =
+    calcularIRPJComAdicional(basePresuncaoIRPJ);
 
   const csllTotal = basePresuncaoCSLL * csll.aliquota;
   const pisTotal = faturamentoMes * pisCumulativo;

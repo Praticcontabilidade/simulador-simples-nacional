@@ -1,5 +1,6 @@
 import type { SimuladorState } from "../hooks/useSimulador";
 import type { StateLP } from "../hooks/useSimuladorLP";
+import type { StateLR } from "../hooks/useSimuladorLR";
 import type { Anexo } from "./calculos";
 import type { Recomendacao } from "./calculosReformaHibrido";
 import type { InputDiagnostico, ResultadoDiagnostico } from "./diagnosticoReverso";
@@ -11,6 +12,8 @@ export type TipoSimulacao = "comparativo" | "diagnosticoReverso";
 export interface ResumoSimulacao {
   totalSN: number;
   totalLP: number;
+  /** Opcional: registros anteriores ao modulo do Lucro Real nao possuem o campo. */
+  totalLR?: number;
 }
 
 export interface ResumoDiagnostico {
@@ -32,6 +35,8 @@ export interface EstadoReforma {
 export interface EstadoCompleto {
   simState: SimuladorState & { nomeEmpresa: string };
   stateLP: StateLP;
+  /** Opcional: registros anteriores ao módulo do Lucro Real não possuem o campo. */
+  stateLR?: StateLR;
   /** Opcional: registros anteriores a este módulo não possuem o campo. */
   reforma?: EstadoReforma;
 }

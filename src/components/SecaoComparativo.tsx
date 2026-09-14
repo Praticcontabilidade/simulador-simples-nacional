@@ -1,118 +1,159 @@
 import { fmt, fmtPct } from "./ui";
 import type { ResultadoCalculo } from "../lib/calculos";
 import type { ResultadoLucroPresumido } from "../lib/calculosLucroPresumido";
+import type { ResultadoLucroReal } from "../lib/calculosLucroReal";
 
 interface Props {
   resultadoSN: ResultadoCalculo;
   resultadoLP: ResultadoLucroPresumido;
+  resultadoLR: ResultadoLucroReal;
   faturamentoMes: number;
   pagaProLabore: boolean;
 }
 
-export function SecaoComparativo({ resultadoSN, resultadoLP, faturamentoMes, pagaProLabore }: Props) {
-  const snMenor = resultadoSN.totalTributosEncargos <= resultadoLP.totalTributosEncargos;
-  const lpMenor = resultadoLP.totalTributosEncargos < resultadoSN.totalTributosEncargos;
+interface Regime {
+  nome: string;
+  tributos: number;
+  encargos: number;
+  total: number;
+  cargaTributariaEfetiva: number;
+  prolaboreLiquido: number;
+}
 
-  const encargosFolPagSN = resultadoSN.cppPatronalProLabore + resultadoSN.totalEncargosFunc;
-  const encargosFolPagLP = resultadoLP.cppPatronalProLabore + resultadoLP.totalEncargosFunc;
+/** Cartao de um regime: mesma estrutura, padding e linhas para os tres. */
+function CardRegime({
+  regime,
+  menorCusto,
+  faturamentoMes,
+  pagaProLabore,
+}: {
+  regime: Regime;
+  menorCusto: boolean;
+  faturamentoMes: number;
+  pagaProLabore: boolean;
+}) {
+  return (
+    <div
+      className={`h-full flex flex-col rounded-lg border-2 p-4 ${
+        menorCusto ? "border-green-500 bg-green-50" : "border-gray-200 bg-gray-50"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-1 mb-3">
+        <h3 className="font-bold text-gray-800 text-sm leading-tight">{regime.nome}</h3>
+        {menorCusto && (
+          <span className="bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
+            ✓ MENOR CUSTO
+          </span>
+        )}
+      </div>
+      <div className="space-y-1.5 text-xs">
+        <div className="flex justify-between gap-2">
+          <span className="text-gray-600">Tributos sobre o faturamento</span>
+          <span className="font-mono text-gray-700 whitespace-nowrap">{fmt(regime.tributos)}</span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span className="text-gray-600">Encargos sobre FolPag</span>
+          <span className="font-mono text-gray-700 whitespace-nowrap">{fmt(regime.encargos)}</span>
+        </div>
+        <div className="flex justify-between gap-2 border-t border-gray-200 pt-1.5">
+          <span className="text-gray-700 font-semibold">Total tributos e encargos</span>
+          <span className={`font-mono font-bold whitespace-nowrap ${menorCusto ? "text-green-700" : "text-gray-800"}`}>
+            {fmt(regime.total)}
+          </span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span className="text-gray-600">Carga tributária efetiva</span>
+          <span className={`font-mono font-bold whitespace-nowrap ${menorCusto ? "text-green-700" : "text-gray-800"}`}>
+            {faturamentoMes > 0 ? fmtPct(regime.cargaTributariaEfetiva) : "—"}
+          </span>
+        </div>
+        {pagaProLabore && (
+          <div className="flex justify-between gap-2 border-t border-gray-200 pt-2 mt-2">
+            <span className="text-gray-500">Pró-labore líquido</span>
+            <span className="font-mono text-gray-700 whitespace-nowrap">{fmt(regime.prolaboreLiquido)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function SecaoComparativo({
+  resultadoSN,
+  resultadoLP,
+  resultadoLR,
+  faturamentoMes,
+  pagaProLabore,
+}: Props) {
+  const regimes: Regime[] = [
+    {
+      nome: "Simples Nacional",
+      tributos: resultadoSN.dasAjustado,
+      encargos: resultadoSN.cppPatronalProLabore + resultadoSN.totalEncargosFunc,
+      total: resultadoSN.totalTributosEncargos,
+      cargaTributariaEfetiva: resultadoSN.cargaTributariaEfetiva,
+      prolaboreLiquido: resultadoSN.prolaboreLiquido,
+    },
+    {
+      nome: "Lucro Presumido",
+      tributos: resultadoLP.impostos.totalImpostos,
+      encargos: resultadoLP.cppPatronalProLabore + resultadoLP.totalEncargosFunc,
+      total: resultadoLP.totalTributosEncargos,
+      cargaTributariaEfetiva: resultadoLP.cargaTributariaEfetiva,
+      prolaboreLiquido: resultadoLP.prolaboreLiquido,
+    },
+    {
+      nome: "Lucro Real",
+      tributos: resultadoLR.impostos.totalImpostos,
+      encargos: resultadoLR.cppPatronalProLabore + resultadoLR.totalEncargosFunc,
+      total: resultadoLR.totalTributosEncargos,
+      cargaTributariaEfetiva: resultadoLR.cargaTributariaEfetiva,
+      prolaboreLiquido: resultadoLR.prolaboreLiquido,
+    },
+  ];
+
+  // Em caso de empate, o badge fica com o primeiro da ordem (Simples, Presumido, Real).
+  const indiceMenor = regimes.reduce(
+    (menor, r, i) => (r.total < regimes[menor].total ? i : menor),
+    0
+  );
+  const vencedor = regimes[indiceMenor];
+  const segundo = regimes
+    .filter((_, i) => i !== indiceMenor)
+    .reduce((menor, r) => (r.total < menor.total ? r : menor));
+  const diferenca = segundo.total - vencedor.total;
+  const diferencaCarga = segundo.cargaTributariaEfetiva - vencedor.cargaTributariaEfetiva;
 
   return (
     <div className="rounded-lg border-2 border-orange-400 shadow-md overflow-hidden mb-4">
       <div className="bg-orange-500 text-white px-4 py-3 flex items-center gap-2">
         <span className="text-lg">⚖️</span>
-        <span className="font-bold text-sm uppercase tracking-wide">Quadro Comparativo — Simples Nacional × Lucro Presumido</span>
+        <span className="font-bold text-sm uppercase tracking-wide">
+          Quadro Comparativo — Simples Nacional × Lucro Presumido × Lucro Real
+        </span>
       </div>
 
       <div className="p-4 bg-white">
         {/* Cards comparativos */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-          {/* Simples Nacional */}
-          <div className={`rounded-lg border-2 p-4 ${snMenor ? "border-green-500 bg-green-50" : "border-gray-200 bg-gray-50"}`}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Simples Nacional</h3>
-              {snMenor && (
-                <span className="bg-green-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">✓ MENOR CUSTO</span>
-              )}
-            </div>
-            <div className="space-y-1.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Tributos sobre o faturamento</span>
-                <span className="font-mono text-gray-700">{fmt(resultadoSN.dasAjustado)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Encargos sobre FolPag</span>
-                <span className="font-mono text-gray-700">{fmt(encargosFolPagSN)}</span>
-              </div>
-              <div className="flex justify-between border-t border-gray-200 pt-1.5">
-                <span className="text-gray-700 font-semibold">Total tributos e encargos</span>
-                <span className={`font-mono font-bold ${snMenor ? "text-green-700" : "text-gray-800"}`}>
-                  {fmt(resultadoSN.totalTributosEncargos)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Carga tributária efetiva</span>
-                <span className={`font-mono font-bold ${snMenor ? "text-green-700" : "text-gray-800"}`}>
-                  {faturamentoMes > 0 ? fmtPct(resultadoSN.cargaTributariaEfetiva) : "—"}
-                </span>
-              </div>
-              {pagaProLabore && (
-                <div className="flex justify-between border-t border-gray-200 pt-2 mt-2">
-                  <span className="text-gray-500 text-xs">Pró-labore líquido</span>
-                  <span className="font-mono text-xs text-gray-700">{fmt(resultadoSN.prolaboreLiquido)}</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Lucro Presumido */}
-          <div className={`rounded-lg border-2 p-4 ${lpMenor ? "border-green-500 bg-green-50" : "border-gray-200 bg-gray-50"}`}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-bold text-gray-800 text-sm">Lucro Presumido</h3>
-              {lpMenor && (
-                <span className="bg-green-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">✓ MENOR CUSTO</span>
-              )}
-            </div>
-            <div className="space-y-1.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Tributos sobre o faturamento</span>
-                <span className="font-mono text-gray-700">{fmt(resultadoLP.impostos.totalImpostos)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Encargos sobre FolPag</span>
-                <span className="font-mono text-gray-700">{fmt(encargosFolPagLP)}</span>
-              </div>
-              <div className="flex justify-between border-t border-gray-200 pt-1.5">
-                <span className="text-gray-700 font-semibold">Total tributos e encargos</span>
-                <span className={`font-mono font-bold ${lpMenor ? "text-green-700" : "text-gray-800"}`}>
-                  {fmt(resultadoLP.totalTributosEncargos)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Carga tributária efetiva</span>
-                <span className={`font-mono font-bold ${lpMenor ? "text-green-700" : "text-gray-800"}`}>
-                  {faturamentoMes > 0 ? fmtPct(resultadoLP.cargaTributariaEfetiva) : "—"}
-                </span>
-              </div>
-              {pagaProLabore && (
-                <div className="flex justify-between border-t border-gray-200 pt-2 mt-2">
-                  <span className="text-gray-500 text-xs">Pró-labore líquido</span>
-                  <span className="font-mono text-xs text-gray-700">{fmt(resultadoLP.prolaboreLiquido)}</span>
-                </div>
-              )}
-            </div>
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4 items-stretch">
+          {regimes.map((regime, i) => (
+            <CardRegime
+              key={regime.nome}
+              regime={regime}
+              menorCusto={i === indiceMenor}
+              faturamentoMes={faturamentoMes}
+              pagaProLabore={pagaProLabore}
+            />
+          ))}
         </div>
 
         {/* Diferença */}
         {faturamentoMes > 0 && (
           <div className="bg-orange-50 border border-orange-200 rounded px-4 py-2 text-sm text-center mb-4">
             <span className="text-orange-800">
-              Diferença entre os regimes:{" "}
-              <strong className="font-mono">
-                {fmt(Math.abs(resultadoSN.totalTributosEncargos - resultadoLP.totalTributosEncargos))}
-              </strong>
-              {" "}({fmtPct(Math.abs(resultadoSN.cargaTributariaEfetiva - resultadoLP.cargaTributariaEfetiva))} do faturamento) —{" "}
-              o {snMenor ? "Simples Nacional" : "Lucro Presumido"} é mais vantajoso neste mês.
+              O <strong>{vencedor.nome}</strong> é o regime mais vantajoso neste mês:{" "}
+              <strong className="font-mono">{fmt(diferenca)}</strong>{" "}
+              ({fmtPct(diferencaCarga)} do faturamento) a menos que o {segundo.nome}, o segundo colocado.
             </span>
           </div>
         )}
@@ -125,6 +166,9 @@ export function SecaoComparativo({ resultadoSN, resultadoLP, faturamentoMes, pag
             a <strong>média anual de faturamento</strong>, sazonalidade, limites de receita
             (<strong>R$ 4,8 milhões/ano</strong> para o Simples e <strong>R$ 78 milhões/ano</strong> para o Lucro Presumido),
             obrigações acessórias e a <strong>apuração trimestral oficial do IRPJ/CSLL</strong> no Lucro Presumido.
+            O <strong>Lucro Real não tem limite de faturamento</strong> — diferentemente do Simples e do Presumido — e é
+            <strong> obrigatório</strong> para as atividades e faixas de faturamento que a lei determina, como instituições
+            financeiras e empresas com receita superior a R$ 78 milhões no ano anterior.
           </p>
         </div>
       </div>

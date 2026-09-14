@@ -1,0 +1,13 @@
+{
+  "pisNaoCumulativo": 0.0165,
+  "cofinsNaoCumulativo": 0.076,
+  "observacoesGerais": [
+    "As aliquotas de IRPJ (15% + adicional de 10% sobre a parcela que exceder R$ 20.000/mes), CSLL (9%) e os encargos de folha/pro-labore sao os mesmos parametrizados em parametros-lucro-presumido.json e sao reaproveitados por este modulo - nao devem ser duplicados aqui.",
+    "A base de calculo de IRPJ/CSLL no Lucro Real e o LUCRO apurado (receita menos despesas dedutiveis), e nao um percentual de presuncao sobre a receita.",
+    "PIS e COFINS sao nao cumulativos: 1,65% e 7,6% sobre a receita bruta, com direito a credito sobre insumos e despesas legalmente creditaveis. O simulador aplica um credito SIMPLIFICADO: as mesmas aliquotas sobre o valor informado em 'Despesas dedutiveis no mes'. Na apuracao real, nem toda despesa dedutivel para IRPJ/CSLL gera credito de PIS/COFINS.",
+    "ICMS e ISS seguem o mesmo tratamento simplificado do bloco do Lucro Presumido: percentual informado pelo usuario sobre o faturamento bruto, sem credito de entradas. As aliquotas e a incidencia por atividade sao reaproveitadas daquele bloco, nao duplicadas aqui.",
+    "Prejuizo fiscal no mes zera IRPJ e CSLL no simulador. Na apuracao real o prejuizo e compensavel em periodos seguintes, limitado a 30% do lucro liquido ajustado.",
+    "Creditos de PIS/COFINS superiores ao debito do mes sao zerados no simulador. Na apuracao real o saldo credor e acumulado para os meses seguintes.",
+    "O Lucro Real nao possui limite de faturamento e e obrigatorio para as atividades e faixas de receita definidas em lei (art. 14 da Lei 9.718/1998), entre elas receita total superior a R$ 78 milhoes no ano-calendario anterior."
+  ]
+}

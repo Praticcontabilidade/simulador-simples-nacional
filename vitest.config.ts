@@ -16,6 +16,10 @@ export default defineConfig({
         __dirname,
         "parametros-lucro-presumido.json"
       ),
+      "../../parametros-lucro-real.json": resolve(
+        __dirname,
+        "parametros-lucro-real.json"
+      ),
       "../../parametros-reforma.json": resolve(__dirname, "parametros-reforma.json"),
     },
   },
