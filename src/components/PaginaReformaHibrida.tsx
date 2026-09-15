@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ArrowLeft, Scale, AlertTriangle, Target, CheckCircle2, XCircle } from "lucide-react";
 import { fmt, InputMoney } from "./ui";
 import { PainelParametrosReforma } from "./PainelParametrosReforma";
+import { SecaoProjecaoTransicao } from "./SecaoProjecaoTransicao";
 import type { Anexo } from "../lib/calculos";
 import type {
   ParametrosReforma,
@@ -439,6 +440,13 @@ export function PaginaReformaHibrida({
             </span>
           </div>
         )}
+
+        {/* Projeção da transição — entre o ponto de equilíbrio e os parâmetros */}
+        <SecaoProjecaoTransicao
+          resultado={r}
+          parametros={parametros}
+          faturamentoMes={faturamentoMes}
+        />
 
         {/* Parâmetros editáveis */}
         <PainelParametrosReforma
