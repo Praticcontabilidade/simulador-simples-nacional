@@ -70,9 +70,48 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
     projecao: true,
   });
 
+  // Estado proprio: marcar e desmarcar o resumo nao mexe nas secoes tecnicas,
+  // entao desmarcar restaura exatamente a selecao anterior.
+  const [resumoSimplificado, setResumoSimplificado] = useState(false);
+
   const snMenor = resultadoSN.totalTributosEncargos <= resultadoLP.totalTributosEncargos;
   const economia = Math.abs(resultadoSN.totalTributosEncargos - resultadoLP.totalTributosEncargos);
   const temFolha = state.pagaProLabore || state.temFuncionarios;
+
+  // Variacao relativa ao que a empresa paga HOJE — mais intuitivo, para o
+  // resumo do cliente, do que a diferenca em pontos de carga efetiva.
+  const variacaoPercentual =
+    resultadoSN.totalTributosEncargos > 0
+      ? (economia / resultadoSN.totalTributosEncargos).toLocaleString("pt-BR", {
+          style: "percent",
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        })
+      : "—";
+
+  /**
+   * Frase de contexto do resumo do cliente: sem RBT12, sem parcela a deduzir e
+   * sem Fator R. Anexo e Faixa aparecem porque identificam a empresa, mas cada
+   * um vem com uma explicacao ao lado.
+   */
+  const fraseContexto = (() => {
+    // "Serviços em geral (consultoria, TI…)" -> "serviços em geral"
+    const atividade = parametrosLP.atividades[stateLP.atividade].label
+      .split("(")[0]
+      .trim()
+      .toLowerCase();
+    const faixa = resultadoSN.faixaEnquadrada?.faixa ?? null;
+    const competencia = fmtCompetencia(state.mesReferencia);
+
+    const inicio = `Para uma empresa de ${atividade}, optante pelo Simples Nacional no Anexo ${state.anexo} — a tabela de impostos que a lei aplica a esse tipo de atividade`;
+    const meio = faixa
+      ? `, e hoje na Faixa ${faixa} dessa tabela, que é definida pelo total faturado nos últimos doze meses`
+      : "";
+    const fim = competencia
+      ? ` —, os números acima se referem a ${competencia}.`
+      : " —, os números acima se referem ao mês informado na simulação.";
+    return inicio + meio + fim;
+  })();
 
   const projecao = useMemo(
     () =>
@@ -112,13 +151,33 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
             </button>
           </div>
           {/* Seleção de seções */}
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <label className="flex items-start gap-1.5 text-xs cursor-pointer select-none mb-1.5">
+            <input
+              type="checkbox"
+              checked={resumoSimplificado}
+              onChange={() => setResumoSimplificado((v) => !v)}
+              className="accent-blue-700 mt-0.5"
+            />
+            <span>
+              <strong className="text-gray-800">Resumo simplificado (para o cliente)</strong>
+              <span className="text-gray-500">
+                {" "}— substitui todo o detalhamento técnico por três blocos em linguagem simples.
+                Por isso as seções abaixo ficam desativadas enquanto ele estiver marcado.
+              </span>
+            </span>
+          </label>
+          <div
+            className={`flex flex-wrap gap-x-4 gap-y-1 ${
+              resumoSimplificado ? "opacity-40 pointer-events-none" : ""
+            }`}
+          >
             <span className="text-xs text-gray-500 font-semibold self-center">Incluir no relatório:</span>
             {SECOES.map((s) => (
               <label key={s.id} className="flex items-center gap-1 text-xs text-gray-600 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={ativas[s.id]}
+                  disabled={resumoSimplificado}
                   onChange={() => toggle(s.id)}
                   className="accent-blue-700"
                 />
@@ -144,8 +203,91 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
           </div>
         </header>
 
+        {resumoSimplificado && (
+          <div className="space-y-8">
+            {/* 1) Comparação lado a lado */}
+            <section>
+              <TituloSecao>Quanto a empresa paga de impostos por mês</TituloSecao>
+              <div className="grid grid-cols-2 gap-6">
+                <div className={`rounded-lg border-2 p-5 ${snMenor ? "border-green-600 bg-green-50" : "border-gray-300"}`}>
+                  <p className="text-sm text-gray-600 mb-1">Carga tributária hoje</p>
+                  <p className="text-xs text-gray-400 mb-2">Regime atual: Simples Nacional</p>
+                  <p className={`text-3xl font-bold font-mono ${snMenor ? "text-green-700" : "text-gray-900"}`}>
+                    {fmt(resultadoSN.totalTributosEncargos)}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-2">
+                    equivale a {fmtPct(resultadoSN.cargaTributariaEfetiva)} de tudo o que a empresa fatura
+                  </p>
+                </div>
+                <div className={`rounded-lg border-2 p-5 ${!snMenor ? "border-green-600 bg-green-50" : "border-gray-300"}`}>
+                  <p className="text-sm text-gray-600 mb-1">Carga tributária no regime comparado</p>
+                  <p className="text-xs text-gray-400 mb-2">Alternativa avaliada: Lucro Presumido</p>
+                  <p className={`text-3xl font-bold font-mono ${!snMenor ? "text-green-700" : "text-gray-900"}`}>
+                    {fmt(resultadoLP.totalTributosEncargos)}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-2">
+                    equivale a {fmtPct(resultadoLP.cargaTributariaEfetiva)} de tudo o que a empresa fatura
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-gray-500 mt-3">
+                Os valores acima somam todos os impostos e encargos do mês, incluindo o que incide
+                sobre a folha de pagamento e sobre a retirada dos sócios.
+              </p>
+            </section>
+
+            {/* 2) Diferença mensal */}
+            <section>
+              <TituloSecao>Diferença entre os dois regimes</TituloSecao>
+              <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
+                <div>
+                  <p className="text-sm text-gray-500">Por mês</p>
+                  <p className={`text-3xl font-bold font-mono ${snMenor ? "text-green-700" : "text-red-600"}`}>
+                    {fmt(economia)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Em percentual</p>
+                  <p className={`text-3xl font-bold font-mono ${snMenor ? "text-green-700" : "text-red-600"}`}>
+                    {variacaoPercentual}
+                  </p>
+                </div>
+              </div>
+              <p className="text-base text-gray-800 mt-3">
+                {snMenor ? (
+                  <>
+                    Mantendo o regime atual, a empresa <strong>economiza {fmt(economia)} por mês</strong>{" "}
+                    em relação à alternativa avaliada.
+                  </>
+                ) : (
+                  <>
+                    Mudando para a alternativa avaliada, a empresa{" "}
+                    <strong>economizaria {fmt(economia)} por mês</strong> em relação ao que paga hoje.
+                  </>
+                )}
+              </p>
+              <p className="text-sm text-gray-500 mt-1">
+                Ao longo de um ano, essa diferença chega a{" "}
+                <strong className="font-mono">{fmt(economia * 12)}</strong>, se o faturamento se
+                mantiver no mesmo patamar.
+              </p>
+            </section>
+
+            {/* 3) Contexto da empresa */}
+            <section>
+              <TituloSecao>Sobre esta comparação</TituloSecao>
+              <p className="text-base text-gray-800 leading-relaxed">{fraseContexto}</p>
+              <p className="text-sm text-gray-500 mt-3 leading-relaxed">
+                Esta análise considera o mês de referência informado. A escolha do regime também
+                depende do faturamento ao longo do ano inteiro e das obrigações de cada regime —
+                converse com a nossa equipe antes de decidir.
+              </p>
+            </section>
+          </div>
+        )}
+
         {/* Dados da simulação */}
-        {ativas.dados && (
+        {!resumoSimplificado && ativas.dados && (
           <section className="mb-8">
             <TituloSecao>Dados da Simulação</TituloSecao>
             <div className="grid grid-cols-2 gap-x-8 gap-y-1.5 text-sm">
@@ -167,7 +309,7 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
         )}
 
         {/* Faturamento 12 meses */}
-        {ativas.faturamento && (
+        {!resumoSimplificado && ativas.faturamento && (
           <section className="mb-8">
             <TituloSecao>Faturamento dos Últimos 12 Meses (RBT12)</TituloSecao>
             <div className="grid grid-cols-4 gap-x-6 gap-y-1 text-xs font-mono">
@@ -192,7 +334,7 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
         )}
 
         {/* Enquadramento e DAS */}
-        {ativas.enquadramento && resultadoSN.faixaEnquadrada && (
+        {!resumoSimplificado && ativas.enquadramento && resultadoSN.faixaEnquadrada && (
           <section className="mb-8">
             <TituloSecao>Enquadramento e Cálculo do DAS — Simples Nacional</TituloSecao>
             <table className="w-full text-sm">
@@ -239,7 +381,7 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
         )}
 
         {/* Pró-labore e funcionários */}
-        {ativas.folha && temFolha && (
+        {!resumoSimplificado && ativas.folha && temFolha && (
           <section className="mb-8">
             <TituloSecao>Pró-Labore e Funcionários</TituloSecao>
             <table className="w-full text-sm">
@@ -282,7 +424,7 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
         )}
 
         {/* Resumo SN */}
-        {ativas.resumoSN && (
+        {!resumoSimplificado && ativas.resumoSN && (
           <section className="mb-8">
             <TituloSecao>Resumo — Simples Nacional</TituloSecao>
             <table className="w-full text-sm">
@@ -317,7 +459,7 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
         )}
 
         {/* Lucro Presumido detalhado */}
-        {ativas.lucroPresumido && (
+        {!resumoSimplificado && ativas.lucroPresumido && (
           <section className="mb-8">
             <TituloSecao>Lucro Presumido — Detalhamento</TituloSecao>
             <table className="w-full text-sm">
@@ -372,7 +514,7 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
         )}
 
         {/* Comparativo */}
-        {ativas.comparativo && (
+        {!resumoSimplificado && ativas.comparativo && (
           <section className="mb-8">
             <TituloSecao>Comparativo — Custo Tributário no Mês</TituloSecao>
             <div className="grid grid-cols-2 gap-4">
@@ -408,7 +550,7 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
         )}
 
         {/* Projeção anual */}
-        {ativas.projecao && state.faturamentoMes > 0 && (
+        {!resumoSimplificado && ativas.projecao && state.faturamentoMes > 0 && (
           <section className="mb-8">
             <TituloSecao>Projeção Anual — Simples Nacional</TituloSecao>
             <p className="text-xs text-gray-400 mb-2">
@@ -453,11 +595,15 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
 
         {/* Rodapé */}
         <footer className="border-t border-gray-200 pt-4 mt-10 text-xs text-gray-400 leading-relaxed">
-          <p>
-            Esta análise considera apenas o mês de referência informado. A decisão entre regimes deve considerar
-            a média anual de faturamento, sazonalidade, limites de receita (R$ 4,8 mi/ano no Simples; R$ 78 mi/ano
-            no Lucro Presumido), obrigações acessórias e a apuração trimestral oficial de IRPJ/CSLL no Lucro Presumido.
-          </p>
+          {/* A ressalva tecnica sai do resumo do cliente: a versao em linguagem
+              simples ja aparece no bloco "Sobre esta comparacao". */}
+          {!resumoSimplificado && (
+            <p>
+              Esta análise considera apenas o mês de referência informado. A decisão entre regimes deve considerar
+              a média anual de faturamento, sazonalidade, limites de receita (R$ 4,8 mi/ano no Simples; R$ 78 mi/ano
+              no Lucro Presumido), obrigações acessórias e a apuração trimestral oficial de IRPJ/CSLL no Lucro Presumido.
+            </p>
+          )}
           <p className="mt-2 font-semibold text-gray-500">
             Ferramenta de simulação tributária, desenvolvida pela PRATIC Contabilidade
           </p>
