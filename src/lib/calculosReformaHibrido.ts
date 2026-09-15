@@ -106,14 +106,22 @@ function normalizarEntrada(entrada: EntradaReforma): EntradaReforma {
   };
 }
 
+/**
+ * Aliquota de referencia do IVA dual = IBS + CBS. Fonte unica para todos os
+ * modulos que precisam do percentual total (regime hibrido, creditos por
+ * categoria de despesa): reflete o que estiver no painel de parametros.
+ */
+export function aliquotaReferenciaIVA(parametros: ParametrosReforma): number {
+  return naoNegativo(parametros.aliquotaIBS) + naoNegativo(parametros.aliquotaCBS);
+}
+
 export function calcularReformaHibrido(
   entrada: EntradaReforma,
   parametros: ParametrosReforma
 ): ResultadoReforma {
   const e = normalizarEntrada(entrada);
 
-  const aliquotaReferencia =
-    naoNegativo(parametros.aliquotaIBS) + naoNegativo(parametros.aliquotaCBS);
+  const aliquotaReferencia = aliquotaReferenciaIVA(parametros);
   const custoConformidadeMensal = naoNegativo(parametros.custoConformidadeMensal);
   const percentualCapturaCredito = fracao(parametros.percentualCapturaCredito);
   const faixaLimitrofe = naoNegativo(parametros.faixaLimitrofe);

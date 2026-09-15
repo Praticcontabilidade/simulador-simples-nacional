@@ -3,6 +3,7 @@ import { Save, History, Building2, FileUp, Presentation, Search, Scale } from "l
 import { useSimulador, type SimuladorState } from "./hooks/useSimulador";
 import { useSimuladorLP } from "./hooks/useSimuladorLP";
 import { useSimuladorLR } from "./hooks/useSimuladorLR";
+import { useSimuladorCreditos } from "./hooks/useSimuladorCreditos";
 import { useHistorico } from "./hooks/useHistorico";
 import { useDiagnosticoReverso } from "./hooks/useDiagnosticoReverso";
 import { useReformaHibrido, type StateReforma } from "./hooks/useReformaHibrido";
@@ -19,6 +20,7 @@ import { SecaoProjecao } from "./components/SecaoProjecao";
 import { SecaoLucroPresumido } from "./components/SecaoLucroPresumido";
 import { SecaoLucroReal } from "./components/SecaoLucroReal";
 import { SecaoComparativo } from "./components/SecaoComparativo";
+import { SecaoCreditos } from "./components/SecaoCreditos";
 import { AlertaLimites } from "./components/AlertaLimites";
 import { ModalSalvar } from "./components/ModalSalvar";
 import { TelaHistorico } from "./components/TelaHistorico";
@@ -44,6 +46,10 @@ export default function App() {
   const { simulacoes, salvar, salvarDiagnostico, excluir, limpar } = useHistorico();
   const diagnostico = useDiagnosticoReverso();
   const reforma = useReformaHibrido(state.anexo, resultado.rbt12Considerado, state.faturamentoMes);
+  const {
+    stateCreditos, resultadoCreditos, updateRegimeCreditos, updateDespesa, updateCreditavel,
+    marcarTodasCreditaveis, restaurarCreditaveisPadrao, carregarEstadoCreditos,
+  } = useSimuladorCreditos(reforma.parametros);
 
   const [tela, setTela] = useState<Tela>("simulador");
   const [modalSalvarAberto, setModalSalvarAberto] = useState(false);
@@ -67,7 +73,7 @@ export default function App() {
     };
     const ok = salvar(
       nomeSimulacao,
-      { simState: state, stateLP, stateLR, reforma: estadoReforma },
+      { simState: state, stateLP, stateLR, creditos: stateCreditos, reforma: estadoReforma },
       {
         totalSN: resultado.totalTributosEncargos,
         totalLP: resultadoLP.totalTributosEncargos,
@@ -87,12 +93,14 @@ export default function App() {
       simState: SimuladorState;
       stateLP: typeof stateLP;
       stateLR?: Partial<typeof stateLR>;
+      creditos?: Partial<typeof stateCreditos>;
       reforma?: Partial<StateReforma>;
     };
     carregarEstado(estado.simState);
     carregarEstadoLP(estado.stateLP);
     // Registros salvos antes do módulo do Lucro Real não têm o campo: volta ao padrão.
     carregarEstadoLR(estado.stateLR);
+    carregarEstadoCreditos(estado.creditos);
     // Registros salvos antes do módulo da Reforma não têm o campo: zera a aba.
     reforma.carregarEstadoReforma(estado.reforma);
     setTela("simulador");
@@ -443,6 +451,16 @@ export default function App() {
           resultadoLR={resultadoLR}
           faturamentoMes={state.faturamentoMes}
           pagaProLabore={state.pagaProLabore}
+        />
+
+        <SecaoCreditos
+          stateCreditos={stateCreditos}
+          resultado={resultadoCreditos}
+          updateRegimeCreditos={updateRegimeCreditos}
+          updateDespesa={updateDespesa}
+          updateCreditavel={updateCreditavel}
+          marcarTodasCreditaveis={marcarTodasCreditaveis}
+          restaurarCreditaveisPadrao={restaurarCreditaveisPadrao}
         />
 
         <footer className="text-center text-xs text-gray-400 mt-8 pb-4">

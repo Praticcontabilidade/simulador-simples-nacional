@@ -1,6 +1,7 @@
 import type { SimuladorState } from "../hooks/useSimulador";
 import type { StateLP } from "../hooks/useSimuladorLP";
 import type { StateLR } from "../hooks/useSimuladorLR";
+import type { StateCreditos } from "../hooks/useSimuladorCreditos";
 import type { Anexo } from "./calculos";
 import type { Recomendacao } from "./calculosReformaHibrido";
 import type { InputDiagnostico, ResultadoDiagnostico } from "./diagnosticoReverso";
@@ -37,6 +38,8 @@ export interface EstadoCompleto {
   stateLP: StateLP;
   /** Opcional: registros anteriores ao módulo do Lucro Real não possuem o campo. */
   stateLR?: StateLR;
+  /** Opcional: registros anteriores ao módulo de créditos não possuem o campo. */
+  creditos?: StateCreditos;
   /** Opcional: registros anteriores a este módulo não possuem o campo. */
   reforma?: EstadoReforma;
 }
