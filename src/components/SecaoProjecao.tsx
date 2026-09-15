@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { TrendingUp } from "lucide-react";
 import { Section, fmt, fmtPct } from "./ui";
+import { Grafico, PALETA, moedaCurta, moedaCompleta, opcoesBase } from "./Grafico";
+import type { ChartConfiguration } from "chart.js";
 import { projetarAnual } from "../lib/calculos";
 import type { SimuladorState } from "../hooks/useSimulador";
 
@@ -23,6 +25,55 @@ export function SecaoProjecao({ state, update }: Props) {
   );
 
   const algumAlerta = projecao.some((m) => m.passouSublimite || m.passouLimite);
+
+  const configGrafico: ChartConfiguration = useMemo(() => {
+    const ultimo = projecao.length - 1;
+    // Primeiro e ultimo ponto ganham marcador maior, para leitura rapida da tendencia.
+    const destacado = (i: number) => i === 0 || i === ultimo;
+    return {
+      type: "line",
+      data: {
+        labels: projecao.map((m) => m.competencia),
+        datasets: [
+          {
+            label: "DAS projetado",
+            data: projecao.map((m) => m.das),
+            borderColor: PALETA.simplesMedio,
+            backgroundColor: "rgba(29, 78, 216, 0.08)",
+            borderWidth: 2,
+            fill: true,
+            tension: 0.25,
+            pointRadius: projecao.map((_, i) => (destacado(i) ? 6 : 3)),
+            pointHoverRadius: projecao.map((_, i) => (destacado(i) ? 8 : 5)),
+            pointBackgroundColor: projecao.map((_, i) =>
+              destacado(i) ? PALETA.simples : PALETA.simplesClaro
+            ),
+            pointBorderColor: "#ffffff",
+            pointBorderWidth: projecao.map((_, i) => (destacado(i) ? 2 : 1)),
+          },
+        ],
+      },
+      options: {
+        ...opcoesBase,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `DAS: ${moedaCompleta(ctx.parsed.y)}`,
+            },
+          },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: PALETA.texto, font: { size: 10 } } },
+          y: {
+            beginAtZero: true,
+            grid: { color: PALETA.grade },
+            ticks: { color: PALETA.texto, font: { size: 10 }, callback: (v) => moedaCurta(Number(v)) },
+          },
+        },
+      },
+    };
+  }, [projecao]);
 
   return (
     <Section number={10} title="Projeção Anual (próximos 12 meses)">
@@ -47,6 +98,22 @@ export function SecaoProjecao({ state, update }: Props) {
         Projeta o faturamento dos próximos 12 meses aplicando o crescimento informado sobre o faturamento
         do mês de referência, recalculando o RBT12 móvel, a faixa e o DAS mês a mês.
       </p>
+
+      {state.faturamentoMes > 0 && (
+        <div className="pt-1">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+            Evolução do DAS projetado
+          </p>
+          <Grafico
+            config={configGrafico}
+            ariaLabel={`Gráfico de linha da evolução do DAS projetado nos próximos 12 meses, de ${
+              projecao[0]?.competencia ?? ""
+            } a ${projecao[projecao.length - 1]?.competencia ?? ""}, variando de ${fmt(
+              Math.min(...projecao.map((m) => m.das))
+            )} a ${fmt(Math.max(...projecao.map((m) => m.das)))}. Os valores exatos estão na tabela abaixo.`}
+          />
+        </div>
+      )}
 
       {state.faturamentoMes > 0 ? (
         <div className="overflow-x-auto">

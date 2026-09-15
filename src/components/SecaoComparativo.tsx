@@ -1,4 +1,7 @@
+import { useMemo } from "react";
 import { fmt, fmtPct } from "./ui";
+import { Grafico, PALETA, moedaCurta, moedaCompleta, opcoesBase } from "./Grafico";
+import type { ChartConfiguration } from "chart.js";
 import type { ResultadoCalculo } from "../lib/calculos";
 import type { ResultadoLucroPresumido } from "../lib/calculosLucroPresumido";
 import type { ResultadoLucroReal } from "../lib/calculosLucroReal";
@@ -124,6 +127,48 @@ export function SecaoComparativo({
   const diferenca = segundo.total - vencedor.total;
   const diferencaCarga = segundo.cargaTributariaEfetiva - vencedor.cargaTributariaEfetiva;
 
+  // Uma cor por regime, a mesma dos cabecalhos dos blocos; o vencedor em verde.
+  const coresRegime = [PALETA.simples, PALETA.presumido, PALETA.real];
+
+  const configBarras: ChartConfiguration = useMemo(
+    () => ({
+      type: "bar",
+      data: {
+        labels: regimes.map((r) => r.nome),
+        datasets: [
+          {
+            label: "Total de tributos e encargos no mês",
+            data: regimes.map((r) => r.total),
+            backgroundColor: regimes.map((_, i) =>
+              i === indiceMenor ? PALETA.destaque : coresRegime[i]
+            ),
+            borderRadius: 4,
+            maxBarThickness: 90,
+          },
+        ],
+      },
+      options: {
+        ...opcoesBase,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: { label: (ctx) => moedaCompleta(ctx.parsed.y) },
+          },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: PALETA.texto, font: { size: 11 } } },
+          y: {
+            beginAtZero: true,
+            grid: { color: PALETA.grade },
+            ticks: { color: PALETA.texto, font: { size: 10 }, callback: (v) => moedaCurta(Number(v)) },
+          },
+        },
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [regimes.map((r) => r.total).join("|"), indiceMenor]
+  );
+
   return (
     <div className="rounded-lg border-2 border-orange-400 shadow-md overflow-hidden mb-4">
       <div className="bg-orange-500 text-white px-4 py-3 flex items-center gap-2">
@@ -146,6 +191,19 @@ export function SecaoComparativo({
             />
           ))}
         </div>
+
+        {/* Gráfico comparativo — complementa os cartões acima */}
+        {faturamentoMes > 0 && (
+          <div className="mb-4">
+            <Grafico
+              config={configBarras}
+              altura={200}
+              ariaLabel={`Gráfico de barras comparando o total de tributos e encargos no mês por regime: ${regimes
+                .map((r) => `${r.nome}, ${fmt(r.total)}`)
+                .join("; ")}. Menor custo: ${vencedor.nome}. Os valores exatos estão nos cartões acima.`}
+            />
+          </div>
+        )}
 
         {/* Diferença */}
         {faturamentoMes > 0 && (
