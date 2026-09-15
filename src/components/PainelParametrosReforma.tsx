@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw, FlaskConical } from "lucide-react";
 import type { Anexo, ParametrosReforma } from "../lib/calculosReformaHibrido";
 import { InputMoney } from "./ui";
@@ -56,6 +56,8 @@ interface Props {
   updateParametro: <K extends keyof ParametrosReforma>(key: K, value: ParametrosReforma[K]) => void;
   updateFracaoAnexo: (anexo: Anexo, value: number) => void;
   restaurarParametros: () => void;
+  /** Abre o painel ja expandido e rola ate ele — usado pelo atalho da tela principal. */
+  iniciarAberto?: boolean;
 }
 
 export function PainelParametrosReforma({
@@ -63,12 +65,24 @@ export function PainelParametrosReforma({
   updateParametro,
   updateFracaoAnexo,
   restaurarParametros,
+  iniciarAberto = false,
 }: Props) {
-  const [aberto, setAberto] = useState(false);
+  const [aberto, setAberto] = useState(iniciarAberto);
   const [confirmarRestaurar, setConfirmarRestaurar] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Quem chega pelo atalho da tela principal ja cai com a secao aberta e visivel.
+  useEffect(() => {
+    if (iniciarAberto) {
+      containerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [iniciarAberto]);
 
   return (
-    <div className="rounded-lg border border-teal-200 shadow-sm overflow-hidden mb-4 bg-white">
+    <div
+      ref={containerRef}
+      className="rounded-lg border border-teal-200 shadow-sm overflow-hidden mb-4 bg-white scroll-mt-4"
+    >
       <button
         onClick={() => setAberto((v) => !v)}
         className="w-full flex items-center gap-2 px-4 py-2 bg-teal-800 text-white text-left hover:bg-teal-700 transition-colors"

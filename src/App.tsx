@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, type ChangeEvent } from "react";
-import { Save, History, Building2, FileUp, Presentation, Search, Scale } from "lucide-react";
+import { Save, History, Building2, FileUp, Presentation, Search, Scale, Calculator } from "lucide-react";
 import { useSimulador, type SimuladorState } from "./hooks/useSimulador";
 import { useSimuladorLP } from "./hooks/useSimuladorLP";
 import { useSimuladorLR } from "./hooks/useSimuladorLR";
@@ -21,18 +21,20 @@ import { SecaoLucroPresumido } from "./components/SecaoLucroPresumido";
 import { SecaoLucroReal } from "./components/SecaoLucroReal";
 import { SecaoComparativo } from "./components/SecaoComparativo";
 import { SecaoCreditos } from "./components/SecaoCreditos";
+import { ChipAliquotasIVA } from "./components/ChipAliquotasIVA";
 import { AlertaLimites } from "./components/AlertaLimites";
 import { ModalSalvar } from "./components/ModalSalvar";
 import { TelaHistorico } from "./components/TelaHistorico";
 import { ModoApresentacao } from "./components/ModoApresentacao";
 import { PaginaDiagnosticoReverso } from "./components/PaginaDiagnosticoReverso";
 import { PaginaReformaHibrida } from "./components/PaginaReformaHibrida";
+import { PaginaCalculadoraIVA } from "./components/PaginaCalculadoraIVA";
 import { Toast } from "./components/Toast";
 import { parsePGDAS } from "./lib/importarPGDAS";
 import { parseFolha } from "./lib/importarFolha";
 import type { SimulacaoSalva, EstadoReforma } from "./lib/historico";
 
-type Tela = "simulador" | "historico" | "apresentacao" | "diagnostico" | "reforma";
+type Tela = "simulador" | "historico" | "apresentacao" | "diagnostico" | "reforma" | "calculadora";
 
 interface ToastState { mensagem: string; tipo: "sucesso" | "erro" }
 
@@ -52,6 +54,8 @@ export default function App() {
   } = useSimuladorCreditos(reforma.parametros);
 
   const [tela, setTela] = useState<Tela>("simulador");
+  // Atalho do chip de alíquotas: abre a Reforma com os parâmetros já expandidos.
+  const [abrirParametrosReforma, setAbrirParametrosReforma] = useState(false);
   const [modalSalvarAberto, setModalSalvarAberto] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [importando, setImportando] = useState(false);
@@ -231,6 +235,20 @@ export default function App() {
     );
   }
 
+  if (tela === "calculadora") {
+    return (
+      <>
+        <PaginaCalculadoraIVA
+          parametros={reforma.parametros}
+          totalDespesasCreditaveis={resultadoCreditos.totalDespesas}
+          faturamentoMes={state.faturamentoMes}
+          onVoltar={() => setTela("simulador")}
+        />
+        {toast && <Toast mensagem={toast.mensagem} tipo={toast.tipo} onFechar={() => setToast(null)} />}
+      </>
+    );
+  }
+
   if (tela === "reforma") {
     return (
       <>
@@ -248,7 +266,11 @@ export default function App() {
           updateParametro={reforma.updateParametro}
           updateFracaoAnexo={reforma.updateFracaoAnexo}
           restaurarParametros={reforma.restaurarParametros}
-          onVoltar={() => setTela("simulador")}
+          abrirParametros={abrirParametrosReforma}
+          onVoltar={() => {
+            setAbrirParametrosReforma(false);
+            setTela("simulador");
+          }}
         />
         {toast && <Toast mensagem={toast.mensagem} tipo={toast.tipo} onFechar={() => setToast(null)} />}
       </>
@@ -344,6 +366,14 @@ export default function App() {
                 <span className="hidden sm:inline">Reforma</span>
               </button>
               <button
+                onClick={() => setTela("calculadora")}
+                title="Calculadora avulsa de IBS/CBS para uma operação"
+                className="flex items-center gap-1.5 bg-teal-700 hover:bg-teal-600 text-white text-sm px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <Calculator size={16} />
+                <span className="hidden sm:inline">Calculadora IBS/CBS</span>
+              </button>
+              <button
                 onClick={() => setTela("diagnostico")}
                 title="Diagnóstico reverso a partir da guia (DAS)"
                 className="flex items-center gap-1.5 bg-orange-600 hover:bg-orange-500 text-white text-sm px-3 py-1.5 rounded-lg transition-colors"
@@ -388,6 +418,14 @@ export default function App() {
 
         {/* Alerta de limites do Simples */}
         <AlertaLimites alerta={resultado.alertaLimite} rbt12Considerado={resultado.rbt12Considerado} />
+
+        <ChipAliquotasIVA
+          parametros={reforma.parametros}
+          onEditar={() => {
+            setAbrirParametrosReforma(true);
+            setTela("reforma");
+          }}
+        />
 
         {/* Simples Nacional */}
         <div className="mb-2">

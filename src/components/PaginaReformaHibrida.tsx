@@ -81,6 +81,8 @@ interface Props {
   updateParametro: <K extends keyof ParametrosReforma>(key: K, value: ParametrosReforma[K]) => void;
   updateFracaoAnexo: (anexo: Anexo, value: number) => void;
   restaurarParametros: () => void;
+  /** Vindo do atalho da tela principal: abre os parametros ja expandidos. */
+  abrirParametros?: boolean;
   onVoltar: () => void;
 }
 
@@ -98,6 +100,7 @@ export function PaginaReformaHibrida({
   updateParametro,
   updateFracaoAnexo,
   restaurarParametros,
+  abrirParametros = false,
   onVoltar,
 }: Props) {
   const r = resultado;
@@ -454,6 +457,7 @@ export function PaginaReformaHibrida({
           updateParametro={updateParametro}
           updateFracaoAnexo={updateFracaoAnexo}
           restaurarParametros={restaurarParametros}
+          iniciarAberto={abrirParametros}
         />
 
         {/* Rodapé fixo da aba */}
