@@ -1,4 +1,5 @@
 import parametrosJson from "../../parametros-lucro-presumido.json";
+import { calcularIRRFMensal } from "./irrf";
 
 export type AtividadeLP =
   | "comercioIndustria"
@@ -130,6 +131,8 @@ export function calcularImpostosLP(
 
 export interface ResultadoProLaboreLP {
   inssDoSocio: number;
+  /** IRRF retido do socio — o mesmo em qualquer regime da empresa. */
+  irrfDoSocio: number;
   cppPatronal: number;
   prolaboreLiquido: number;
 }
@@ -142,22 +145,26 @@ export function calcularProLaboreSociosLP(
   tetoINSS: number
 ): ResultadoProLaboreLP {
   if (!pagaProLabore) {
-    return { inssDoSocio: 0, cppPatronal: 0, prolaboreLiquido: 0 };
+    return { inssDoSocio: 0, irrfDoSocio: 0, cppPatronal: 0, prolaboreLiquido: 0 };
   }
   const { cppPatronal } = parametrosLP.encargosFolhaEProlabore;
   let inssTotal = 0;
+  let irrfTotal = 0;
   let liquidoTotal = 0;
   let total = 0;
   for (const valor of socios) {
     if (valor <= 0) continue;
     const base = Math.min(Math.max(valor, salarioMinimo), tetoINSS);
     const inss = base * 0.11;
+    const irrf = calcularIRRFMensal(valor, inss).irrf;
     inssTotal += inss;
-    liquidoTotal += valor - inss;
+    irrfTotal += irrf;
+    liquidoTotal += valor - inss - irrf;
     total += valor;
   }
   return {
     inssDoSocio: inssTotal,
+    irrfDoSocio: irrfTotal,
     cppPatronal: total * cppPatronal, // sempre no Lucro Presumido
     prolaboreLiquido: liquidoTotal,
   };
@@ -170,16 +177,18 @@ export function calcularProLaboreLP(
   tetoINSS: number
 ): ResultadoProLaboreLP {
   if (!pagaProLabore || prolabore <= 0) {
-    return { inssDoSocio: 0, cppPatronal: 0, prolaboreLiquido: 0 };
+    return { inssDoSocio: 0, irrfDoSocio: 0, cppPatronal: 0, prolaboreLiquido: 0 };
   }
   const { cppPatronal } = parametrosLP.encargosFolhaEProlabore;
   const base = Math.min(Math.max(prolabore, salarioMinimo), tetoINSS);
   const inssDoSocio = base * 0.11;
+  const irrfDoSocio = calcularIRRFMensal(prolabore, inssDoSocio).irrf;
   const cpp = prolabore * cppPatronal; // sempre no Lucro Presumido
   return {
     inssDoSocio,
+    irrfDoSocio,
     cppPatronal: cpp,
-    prolaboreLiquido: prolabore - inssDoSocio,
+    prolaboreLiquido: prolabore - inssDoSocio - irrfDoSocio,
   };
 }
 
@@ -212,6 +221,7 @@ export function calcularFuncionariosLP(
 export interface ResultadoLucroPresumido {
   impostos: ResultadoImpostosLP;
   inssDoSocio: number;
+  irrfDoSocio: number;
   cppPatronalProLabore: number;
   prolaboreLiquido: number;
   fgts: number;
@@ -261,6 +271,7 @@ export function calcularLucroPresumido(inputs: InputsLP): ResultadoLucroPresumid
   return {
     impostos,
     inssDoSocio: resProLabore.inssDoSocio,
+    irrfDoSocio: resProLabore.irrfDoSocio,
     cppPatronalProLabore: resProLabore.cppPatronal,
     prolaboreLiquido: resProLabore.prolaboreLiquido,
     fgts: resFuncionarios.fgts,

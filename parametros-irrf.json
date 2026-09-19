@@ -1,0 +1,25 @@
+{
+  "vigencia": "2026-01",
+  "fonte": "Tabela progressiva mensal da Lei 15.191/2025 com a reducao mensal da Lei 15.270/2025 (vigente a partir de janeiro de 2026).",
+  "tabelaMensal": [
+    { "ate": 2428.80, "aliquota": 0, "parcelaDeduzir": 0 },
+    { "ate": 2826.65, "aliquota": 0.075, "parcelaDeduzir": 182.16 },
+    { "ate": 3751.05, "aliquota": 0.15, "parcelaDeduzir": 394.16 },
+    { "ate": 4664.68, "aliquota": 0.225, "parcelaDeduzir": 675.49 },
+    { "ate": null, "aliquota": 0.275, "parcelaDeduzir": 908.73 }
+  ],
+  "deducaoPorDependente": 189.59,
+  "descontoSimplificadoMensal": 607.20,
+  "reducaoMensal": {
+    "limiteIsencaoTotal": 5000.00,
+    "reducaoMaximaAteLimite": 312.89,
+    "limiteReducaoParcial": 7350.00,
+    "constanteReducaoParcial": 978.62,
+    "fatorReducaoParcial": 0.133145
+  },
+  "observacoes": [
+    "A base de calculo e o rendimento menos o INSS retido e as deducoes por dependente, ou o rendimento menos o desconto simplificado mensal, o que for mais favoravel ao contribuinte.",
+    "A reducao da Lei 15.270/2025 e calculada sobre o rendimento tributavel bruto do mes: ate R$ 5.000,00 zera o imposto; de R$ 5.000,01 a R$ 7.350,00 vale 978,62 - 0,133145 x rendimento; acima disso nao ha reducao. A reducao nunca torna o imposto negativo.",
+    "Revisar estes valores a cada alteracao da tabela progressiva ou da faixa de reducao."
+  ]
+}

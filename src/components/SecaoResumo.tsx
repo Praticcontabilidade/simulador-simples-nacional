@@ -117,7 +117,7 @@ export function SecaoResumo({ resultado, faturamentoMes, numero }: Props) {
       </div>
 
       {/* Retenções informativas */}
-      {(resultado.inssDoSocio > 0 || resultado.inssFolhaFuncionarios > 0) && (
+      {(resultado.inssDoSocio > 0 || resultado.irrfDoSocio > 0 || resultado.inssFolhaFuncionarios > 0) && (
         <>
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mt-2">
             Retenções (descontadas dos salários — não somam no custo da empresa)
@@ -125,6 +125,9 @@ export function SecaoResumo({ resultado, faturamentoMes, numero }: Props) {
           <div className="space-y-1">
             {resultado.inssDoSocio > 0 && (
               <ResultRow label="INSS do sócio (11% sobre pró-labore)" value={fmt(resultado.inssDoSocio)} />
+            )}
+            {resultado.irrfDoSocio > 0 && (
+              <ResultRow label="IRRF do sócio (tabela progressiva sobre o pró-labore)" value={fmt(resultado.irrfDoSocio)} />
             )}
             {resultado.inssFolhaFuncionarios > 0 && (
               <ResultRow

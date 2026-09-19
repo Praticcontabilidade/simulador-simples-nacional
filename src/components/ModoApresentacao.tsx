@@ -391,7 +391,7 @@ export function ModoApresentacao({ state, stateLP, resultadoSN, resultadoLP, onV
                     {state.socios.filter((s) => s > 0).map((valor, i) => (
                       <tr key={i} className="border-b border-gray-100">
                         <td className="py-1.5 text-gray-500">Sócio {i + 1} — pró-labore</td>
-                        <td className="text-right font-mono">{fmt(valor)} <span className="text-gray-400 text-xs">(INSS: {fmt(resultadoSN.inssPorSocio[state.socios.indexOf(valor)] ?? 0)})</span></td>
+                        <td className="text-right font-mono">{fmt(valor)} <span className="text-gray-400 text-xs">(INSS: {fmt(resultadoSN.inssPorSocio[state.socios.indexOf(valor)] ?? 0)} · IRRF: {fmt(resultadoSN.irrfPorSocio[state.socios.indexOf(valor)] ?? 0)})</span></td>
                       </tr>
                     ))}
                     <tr className="border-b border-gray-100">

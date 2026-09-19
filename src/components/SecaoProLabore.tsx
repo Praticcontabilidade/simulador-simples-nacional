@@ -3,6 +3,7 @@ import { Section, Toggle, InputMoney, ResultRow, fmt } from "./ui";
 import type { SimuladorState } from "../hooks/useSimulador";
 import type { ResultadoCalculo } from "../lib/calculos";
 import { parametros } from "../lib/calculos";
+import { parametrosIRRF } from "../lib/irrf";
 
 interface Props {
   state: SimuladorState;
@@ -12,6 +13,12 @@ interface Props {
   adicionarSocio: () => void;
   removerSocio: (index: number) => void;
 }
+
+/** "2026-01" -> "janeiro de 2026" */
+const vigenciaIRRF = (() => {
+  const [ano, mes] = parametrosIRRF.vigencia.split("-").map(Number);
+  return new Date(ano, mes - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+})();
 
 export function SecaoProLabore({ state, resultado, update, updateSocio, adicionarSocio, removerSocio }: Props) {
   return (
@@ -25,7 +32,8 @@ export function SecaoProLabore({ state, resultado, update, updateSocio, adiciona
         <>
           <p className="text-xs text-gray-400">
             Piso: {fmt(parametros.salarioMinimo)} | Teto INSS: {fmt(parametros.tetoINSS)} — o INSS
-            (11%) é calculado individualmente para cada sócio.
+            (11%) e o IRRF são calculados individualmente para cada sócio. IRRF pela tabela
+            progressiva de {vigenciaIRRF}, com a redução da Lei 15.270/2025 (zero até R$ 5.000,00).
           </p>
 
           <div className="space-y-2">
@@ -35,8 +43,9 @@ export function SecaoProLabore({ state, resultado, update, updateSocio, adiciona
                 <div className="flex-1">
                   <InputMoney value={valor} onChange={(v) => updateSocio(i, v)} />
                 </div>
-                <div className="text-xs text-gray-500 font-mono w-40 shrink-0 hidden sm:block">
-                  INSS: {fmt(resultado.inssPorSocio[i] ?? 0)}
+                <div className="text-xs text-gray-500 font-mono w-44 shrink-0 hidden sm:block leading-tight">
+                  <div>INSS: {fmt(resultado.inssPorSocio[i] ?? 0)}</div>
+                  <div>IRRF: {fmt(resultado.irrfPorSocio[i] ?? 0)}</div>
                 </div>
                 {state.socios.length > 1 && (
                   <button
@@ -65,6 +74,7 @@ export function SecaoProLabore({ state, resultado, update, updateSocio, adiciona
               label={`INSS dos sócios (${(parametros.aliquotaINSSSocio * 100).toFixed(0)}%)`}
               value={fmt(resultado.inssDoSocio)}
             />
+            <ResultRow label="IRRF retido dos sócios (tabela progressiva)" value={fmt(resultado.irrfDoSocio)} />
             {state.anexo === "IV" && (
               <ResultRow
                 label={`CPP Patronal sobre pró-labore (${(parametros.cppPatronal * 100).toFixed(0)}%) — Anexo IV`}

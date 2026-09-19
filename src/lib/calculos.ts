@@ -1,4 +1,5 @@
 import tabelasJson from "../../tabelas-simples-nacional.json";
+import { calcularIRRFMensal } from "./irrf";
 
 export type Anexo = "I" | "II" | "III" | "IV" | "V";
 
@@ -151,6 +152,8 @@ export function verificarLimites(rbt12Considerado: number): AlertaLimite {
 
 export interface ResultadoProLabore {
   inssDoSocio: number;
+  /** IRRF retido do socio (tabela progressiva com a reducao da Lei 15.270/2025). */
+  irrfDoSocio: number;
   cppPatronal: number;
   prolaboreLiquido: number;
 }
@@ -158,8 +161,10 @@ export interface ResultadoProLabore {
 export interface ResultadoProLaboreMulti {
   prolaboreTotal: number;
   inssPorSocio: number[];
+  irrfPorSocio: number[];
   liquidoPorSocio: number[];
   inssTotal: number;
+  irrfTotal: number;
   cppPatronal: number;
   liquidoTotal: number;
 }
@@ -171,21 +176,39 @@ export function calcularProLaboreSocios(
   anexo: Anexo
 ): ResultadoProLaboreMulti {
   if (!pagaProLabore) {
-    return { prolaboreTotal: 0, inssPorSocio: socios.map(() => 0), liquidoPorSocio: socios.map(() => 0), inssTotal: 0, cppPatronal: 0, liquidoTotal: 0 };
+    const zeros = () => socios.map(() => 0);
+    return {
+      prolaboreTotal: 0,
+      inssPorSocio: zeros(),
+      irrfPorSocio: zeros(),
+      liquidoPorSocio: zeros(),
+      inssTotal: 0,
+      irrfTotal: 0,
+      cppPatronal: 0,
+      liquidoTotal: 0,
+    };
   }
   const inssPorSocio = socios.map((valor) => {
     if (valor <= 0) return 0;
     const base = Math.min(Math.max(valor, parametros.salarioMinimo), parametros.tetoINSS);
     return base * parametros.aliquotaINSSSocio;
   });
-  const liquidoPorSocio = socios.map((valor, i) => (valor > 0 ? valor - inssPorSocio[i] : 0));
+  // IRRF por socio: cada um tem sua propria faixa e sua propria reducao.
+  const irrfPorSocio = socios.map((valor, i) =>
+    valor > 0 ? calcularIRRFMensal(valor, inssPorSocio[i]).irrf : 0
+  );
+  const liquidoPorSocio = socios.map((valor, i) =>
+    valor > 0 ? valor - inssPorSocio[i] - irrfPorSocio[i] : 0
+  );
   const prolaboreTotal = socios.reduce((a, b) => a + (b > 0 ? b : 0), 0);
   const cpp = anexo === "IV" ? prolaboreTotal * parametros.cppPatronal : 0;
   return {
     prolaboreTotal,
     inssPorSocio,
+    irrfPorSocio,
     liquidoPorSocio,
     inssTotal: inssPorSocio.reduce((a, b) => a + b, 0),
+    irrfTotal: irrfPorSocio.reduce((a, b) => a + b, 0),
     cppPatronal: cpp,
     liquidoTotal: liquidoPorSocio.reduce((a, b) => a + b, 0),
   };
@@ -197,15 +220,17 @@ export function calcularProLabore(
   anexo: Anexo
 ): ResultadoProLabore {
   if (!pagaProLabore || prolabore <= 0) {
-    return { inssDoSocio: 0, cppPatronal: 0, prolaboreLiquido: 0 };
+    return { inssDoSocio: 0, irrfDoSocio: 0, cppPatronal: 0, prolaboreLiquido: 0 };
   }
   const base = Math.min(Math.max(prolabore, parametros.salarioMinimo), parametros.tetoINSS);
   const inssDoSocio = base * parametros.aliquotaINSSSocio;
+  const irrfDoSocio = calcularIRRFMensal(prolabore, inssDoSocio).irrf;
   const cpp = anexo === "IV" ? prolabore * parametros.cppPatronal : 0;
   return {
     inssDoSocio,
+    irrfDoSocio,
     cppPatronal: cpp,
-    prolaboreLiquido: prolabore - inssDoSocio,
+    prolaboreLiquido: prolabore - inssDoSocio - irrfDoSocio,
   };
 }
 
@@ -380,6 +405,9 @@ export interface ResultadoCalculo {
   inssFolhaFuncionarios: number;
   inssDoSocio: number;
   inssPorSocio: number[];
+  /** IRRF retido dos socios: retencao, nao entra no custo da empresa. */
+  irrfDoSocio: number;
+  irrfPorSocio: number[];
   liquidoPorSocio: number[];
   prolaboreTotal: number;
   cppPatronalProLabore: number;
@@ -489,6 +517,8 @@ export function calcularTudo(inputs: InputsCalculo): ResultadoCalculo {
     inssFolhaFuncionarios,
     inssDoSocio: resProLabore.inssTotal,
     inssPorSocio: resProLabore.inssPorSocio,
+    irrfDoSocio: resProLabore.irrfTotal,
+    irrfPorSocio: resProLabore.irrfPorSocio,
     liquidoPorSocio: resProLabore.liquidoPorSocio,
     prolaboreTotal: resProLabore.prolaboreTotal,
     cppPatronalProLabore: resProLabore.cppPatronal,
