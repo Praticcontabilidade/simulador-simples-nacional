@@ -1,5 +1,7 @@
 [build]
-  command = "npm run build"
+  # Os testes rodam antes do build: se algum falhar, a Netlify nao publica e o
+  # site no ar continua na ultima versao que passou.
+  command = "npm test && npm run build"
   publish = "dist"
 
 [build.environment]

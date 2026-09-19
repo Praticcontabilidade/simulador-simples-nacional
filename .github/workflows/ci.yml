@@ -1,0 +1,40 @@
+# Verificacao automatica a cada push e pull request.
+# Mesma versao do Node usada pela Netlify (netlify.toml), para que o que passa
+# aqui seja o que sobe no deploy.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    name: Tipos, testes e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Checar tipos
+        run: npx tsc --noEmit
+
+      - name: Rodar testes
+        run: npm test
+
+      - name: Gerar build de producao
+        run: npm run build
