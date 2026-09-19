@@ -316,7 +316,7 @@ export default function App() {
               <h1 className="text-xl font-bold tracking-tight">Simulador de Tributação</h1>
               <p className="text-blue-300 text-sm mt-0.5">Simples Nacional × Lucro Presumido × Lucro Real</p>
             </div>
-            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap min-w-0">
               <input
                 ref={fileInputRef}
                 type="file"
