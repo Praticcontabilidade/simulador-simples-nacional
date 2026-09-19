@@ -1,6 +1,7 @@
 import { Section, InputRow, InputMoney, Toggle, fmt, fmtPct } from "./ui";
 import type { SimuladorState } from "../hooks/useSimulador";
 import type { ResultadoCalculo } from "../lib/calculos";
+import { SimulacaoProLabore } from "./SimulacaoProLabore";
 
 interface Props {
   state: SimuladorState;
@@ -50,6 +51,8 @@ export function SecaoFatorR({ state, resultado, update, numero }: Props) {
           <span className="font-semibold text-blue-900">{resultado.enquadramentoFatorR}</span>
         </div>
       </div>
+
+      <SimulacaoProLabore state={state} resultado={resultado} />
     </Section>
   );
 }
