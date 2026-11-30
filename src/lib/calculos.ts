@@ -1,5 +1,16 @@
 import tabelasJson from "../../tabelas-simples-nacional.json";
 import { calcularIRRFMensal } from "./irrf";
+import {
+  apurarDAS,
+  avaliarLimites,
+  fatorR as fatorROficial,
+  SUBLIMITE_PADRAO,
+  tributosPorFora,
+  type ApuracaoDAS,
+  type PorTributo,
+  type SituacaoLimites,
+  type TributosPorFora,
+} from "./calculosOficiais";
 
 export type Anexo = "I" | "II" | "III" | "IV" | "V";
 
@@ -39,11 +50,24 @@ export function getTabelaAnexo(anexo: Anexo): FaixaTabela[] {
 }
 
 export function calcularMesesAtividade(dataInicio: string, mesReferencia: string): number {
-  if (!dataInicio || !mesReferencia) return 12;
+  return Math.min(Math.max(calcularMesesAtividadeReal(dataInicio, mesReferencia), 1), 12);
+}
+
+/**
+ * Meses de atividade SEM o teto de 12, contando o próprio período de apuração.
+ * É preciso distinguir o 12º mês de atividade do 13º em diante: até o 12º vale a
+ * média dos meses anteriores × 12 (art. 22, § 3º) e, a partir do 13º, a soma dos
+ * 12 meses anteriores (art. 22, § 1º). `calcularMesesAtividade` trava em 12 e não
+ * serve para essa decisão.
+ *
+ * Sem data de início informada, assume empresa já estabelecida.
+ */
+export function calcularMesesAtividadeReal(dataInicio: string, mesReferencia: string): number {
+  if (!dataInicio || !mesReferencia) return 999;
   const [anoInicio, mesInicio] = dataInicio.split("-").map(Number);
   const [anoRef, mesRef] = mesReferencia.split("-").map(Number);
-  const meses = (anoRef - anoInicio) * 12 + (mesRef - mesInicio) + 1;
-  return Math.min(Math.max(meses, 1), 12);
+  if (![anoInicio, mesInicio, anoRef, mesRef].every(Number.isFinite)) return 999;
+  return (anoRef - anoInicio) * 12 + (mesRef - mesInicio) + 1;
 }
 
 export function calcularRBT12Proporcional(rbt12: number, mesesAtividade: number): number {
@@ -54,6 +78,53 @@ export function calcularRBT12Proporcional(rbt12: number, mesesAtividade: number)
 
 export function calcularRBT12Considerado(rbt12: number, mesesAtividade: number): number {
   return calcularRBT12Proporcional(rbt12, mesesAtividade);
+}
+
+/**
+ * RBT12 conforme o art. 22 da Resolução CGSN nº 140/2018:
+ *  - 13º mês de atividade em diante (§ 1º): soma dos 12 meses anteriores ao PA;
+ *  - 1º mês de atividade (§ 2º): receita do próprio mês × 12;
+ *  - do 2º ao 12º mês (§ 3º): média aritmética das receitas dos meses ANTERIORES × 12.
+ *
+ * A versão anterior dividia a soma pelo número de meses de atividade incluindo o
+ * próprio PA, o que subestimava a RBT12 (e, portanto, a faixa e a alíquota) de
+ * empresas em início de atividade.
+ */
+export function calcularRBT12Oficial(
+  faturamento12Meses: number[],
+  faturamentoMes: number,
+  mesesAtividade: number
+): number {
+  const soma12 = faturamento12Meses.reduce((a, b) => a + b, 0);
+  if (mesesAtividade >= 13) return soma12;
+  if (mesesAtividade <= 1) return faturamentoMes * 12;
+  const mesesAnteriores = mesesAtividade - 1;
+  const recorte = faturamento12Meses.slice(-mesesAnteriores);
+  const somaAnteriores = recorte.reduce((a, b) => a + b, 0);
+  return (somaAnteriores / mesesAnteriores) * 12;
+}
+
+/**
+ * Monta a série de competências (AAAA-MM → valor) a partir dos 12 meses
+ * anteriores ao PA mais o próprio PA. Índice 0 do array = PA − 12 meses.
+ */
+export function montarSerieMensal(
+  faturamento12Meses: number[],
+  faturamentoMes: number,
+  mesReferencia: string
+): { competencia: string; valor: number }[] {
+  if (!mesReferencia) return [];
+  const [anoRef, mesRef] = mesReferencia.split("-").map(Number);
+  const serie: { competencia: string; valor: number }[] = [];
+  for (let i = 0; i < faturamento12Meses.length; i++) {
+    const d = new Date(anoRef, mesRef - 1 - faturamento12Meses.length + i, 1);
+    serie.push({
+      competencia: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      valor: faturamento12Meses[i] || 0,
+    });
+  }
+  serie.push({ competencia: mesReferencia, valor: faturamentoMes || 0 });
+  return serie;
 }
 
 export function identificarFaixa(rbt12Considerado: number, anexo: Anexo): FaixaTabela | null {
@@ -145,6 +216,38 @@ export function verificarLimites(rbt12Considerado: number): AlertaLimite {
       percentualLimite: pct,
       mensagem:
         "RBT12 acima de 80% do limite do Simples (R$ 4,8 milhões). Acompanhe o faturamento para evitar a exclusão.",
+    };
+  }
+  return { nivel: "ok", percentualLimite: pct, mensagem: "" };
+}
+
+/**
+ * Alerta derivado da situação oficial de limites (art. 12 + situações 1 a 8 do
+ * item 4.3 das Perguntas e Respostas), medida pela RBA/RBAA. Substitui o alerta
+ * antigo, que comparava a RBT12 com o limite — parâmetro errado.
+ */
+export function alertaDaSituacao(situacao: SituacaoLimites): AlertaLimite {
+  const pct = situacao.rba / LIMITE_SIMPLES;
+  const mensagem = situacao.mensagens.join(" ");
+  if (situacao.efeitoExclusao !== "nenhum") {
+    return { nivel: "excedido", percentualLimite: pct, mensagem };
+  }
+  if (situacao.excedeuSublimite || situacao.icmsIssForaDoDAS) {
+    return { nivel: "sublimite", percentualLimite: pct, mensagem };
+  }
+  if (pct >= 0.8) {
+    return {
+      nivel: "atencao",
+      percentualLimite: pct,
+      mensagem:
+        "Receita acumulada no ano (RBA) acima de 80% do limite de R$ 4.800.000,00. Acompanhe o faturamento para evitar a exclusão.",
+    };
+  }
+  if (situacao.rba / situacao.sublimite >= 0.8) {
+    return {
+      nivel: "atencao",
+      percentualLimite: pct,
+      mensagem: `Receita acumulada no ano (RBA) acima de 80% do sublimite de ICMS/ISS. Ao passar do sublimite, o ICMS/ISS saem do DAS e passam a ser apurados pelo estado/município.`,
     };
   }
   return { nivel: "ok", percentualLimite: pct, mensagem: "" };
@@ -296,17 +399,49 @@ export function calcularINSSFuncionarios(
   return inssPorFuncionario * qtdFuncionarios;
 }
 
+/**
+ * Fator "r" = FS12 / RBT12, TRUNCADO em duas casas decimais sem arredondamento.
+ * O PGDAS-D considera 0,2774 como 0,27 (Manual do PGDAS-D 2018 v4, item 8.2.1),
+ * de modo que um Fator "r" de 0,2799 ainda enquadra no Anexo V. A comparação
+ * anterior usava o valor cheio e podia enquadrar no Anexo III indevidamente.
+ */
 export function calcularFatorR(
   folhaProLabore12: number,
   rbt12Considerado: number
-): { fatorR: number; enquadramento: string } {
-  if (rbt12Considerado <= 0) return { fatorR: 0, enquadramento: "Anexo V (Fator R < 28%)" };
-  const fatorR = folhaProLabore12 / rbt12Considerado;
+): { fatorR: number; fatorRBruto: number; enquadramento: string } {
+  const fatorRBruto = rbt12Considerado > 0 ? folhaProLabore12 / rbt12Considerado : 0;
+  const fatorR = fatorROficial(folhaProLabore12, rbt12Considerado);
   const enquadramento =
     fatorR >= parametros.fatorRLimite
       ? "Anexo III (Fator R ≥ 28%)"
       : "Anexo V (Fator R < 28%)";
-  return { fatorR, enquadramento };
+  return { fatorR, fatorRBruto, enquadramento };
+}
+
+/**
+ * Base do Fator "r" (FS12) incluindo encargos, como manda o art. 26, § 1º:
+ * remunerações do trabalho e pró-labore MAIS o que foi efetivamente recolhido de
+ * contribuição patronal previdenciária e de FGTS.
+ *
+ * O FGTS (8% da folha de empregados) ficava de fora da base anterior, o que
+ * subestimava o Fator "r" — relevante justamente para quem está perto de 28%.
+ * A CPP patronal só entra no Anexo IV, onde ela é recolhida fora do DAS.
+ */
+export function calcularBaseFatorRComEncargos(
+  prolaboreMensal: number,
+  pagaProLabore: boolean,
+  folhaMensal: number,
+  temFuncionarios: boolean,
+  mesesAtividade: number,
+  anexo: Anexo
+): { fs12: number; remuneracoes: number; fgts: number; cppPatronal: number } {
+  const meses = Math.min(Math.max(mesesAtividade, 0), 12);
+  const prolabore = (pagaProLabore ? prolaboreMensal : 0) * meses;
+  const folha = (temFuncionarios ? folhaMensal : 0) * meses;
+  const remuneracoes = prolabore + folha;
+  const fgts = folha * parametros.fgts;
+  const cppPatronal = anexo === "IV" ? remuneracoes * parametros.cppPatronal : 0;
+  return { fs12: remuneracoes + fgts + cppPatronal, remuneracoes, fgts, cppPatronal };
 }
 
 /**
@@ -336,6 +471,12 @@ export interface MesProjetado {
   passouSublimite: boolean;
   passouLimite: boolean;
   mudouFaixa: boolean;
+  /** Receita bruta acumulada no ano-calendário do mês projetado. */
+  rba: number;
+  /** ICMS/ISS já fora do DAS neste mês projetado. */
+  icmsIssForaDoDAS: boolean;
+  /** Houve segregação de receita no mês (art. 24). */
+  houveSegregacao: boolean;
 }
 
 /**
@@ -348,40 +489,57 @@ export function projetarAnual(
   faturamentoMes: number,
   crescimentoPctMensal: number,
   anexo: Anexo,
-  mesReferencia: string
+  mesReferencia: string,
+  opcoes: { sublimite?: number; rbaa?: number | null } = {}
 ): MesProjetado[] {
+  const sublimite = opcoes.sublimite ?? SUBLIMITE_PADRAO;
   const g = crescimentoPctMensal / 100;
-  // Série: 12 meses históricos + mês de referência + projeções
-  const serie = [...faturamento12Meses, faturamentoMes];
   const [anoRef, mesRef] = mesReferencia
     ? mesReferencia.split("-").map(Number)
     : [new Date().getFullYear(), new Date().getMonth() + 1];
+  const paBase = `${anoRef}-${String(mesRef).padStart(2, "0")}`;
+
+  // Série por competência: 12 meses históricos + mês de referência.
+  const serie = montarSerieMensal(faturamento12Meses, faturamentoMes, paBase);
 
   const resultado: MesProjetado[] = [];
   let faixaAnterior = 0;
 
   for (let i = 1; i <= 12; i++) {
     const fatProjetado = faturamentoMes * Math.pow(1 + g, i);
-    // RBT12 do mês projetado = soma dos 12 meses imediatamente anteriores
-    const rbt12 = serie.slice(-12).reduce((a, b) => a + b, 0);
-    const faixa = identificarFaixa(rbt12, anexo);
-    const aliquota = faixa ? calcularAliquotaEfetiva(rbt12, faixa) : 0;
     const d = new Date(anoRef, mesRef - 1 + i, 1);
+    const pa = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     const competencia = `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+
+    // RBT12 do mês projetado = soma dos 12 meses imediatamente anteriores.
+    const rbt12 = serie.slice(-12).reduce((a, b) => a + b.valor, 0);
+    serie.push({ competencia: pa, valor: fatProjetado });
+
+    const situacao = avaliarLimites(serie, pa, sublimite, opcoes.rbaa ?? null);
+    const apuracao = apurarDAS({
+      anexo,
+      rbt12,
+      rpa: fatProjetado,
+      rba: situacao.rba,
+      sublimite,
+      icmsIssForaDoDAS: situacao.icmsIssForaDoDAS,
+    });
 
     resultado.push({
       competencia,
       faturamento: fatProjetado,
       rbt12,
-      faixa: faixa?.faixa ?? 0,
-      aliquotaEfetiva: aliquota,
-      das: aliquota * fatProjetado,
-      passouSublimite: rbt12 > SUBLIMITE_ICMS_ISS,
-      passouLimite: rbt12 > LIMITE_SIMPLES,
-      mudouFaixa: faixaAnterior > 0 && (faixa?.faixa ?? 0) !== faixaAnterior,
+      faixa: apuracao.faixa.faixa,
+      aliquotaEfetiva: apuracao.aliquotaEfetivaMedia,
+      das: apuracao.total,
+      passouSublimite: situacao.excedeuSublimite,
+      passouLimite: situacao.excedeuLimite,
+      mudouFaixa: faixaAnterior > 0 && apuracao.faixa.faixa !== faixaAnterior,
+      rba: situacao.rba,
+      icmsIssForaDoDAS: situacao.icmsIssForaDoDAS,
+      houveSegregacao: apuracao.houveSegregacao,
     });
-    faixaAnterior = faixa?.faixa ?? 0;
-    serie.push(fatProjetado);
+    faixaAnterior = apuracao.faixa.faixa;
   }
   return resultado;
 }
@@ -399,9 +557,24 @@ export interface ResultadoCalculo {
   deducaoPisCofins: number;
   deducaoIcmsIss: number;
   dasAjustado: number;
+  /** Fator "r" truncado em 2 casas, como o PGDAS-D considera. */
   fatorR: number;
+  /** Fator "r" sem truncamento (apenas informativo). */
+  fatorRBruto: number;
   enquadramentoFatorR: string;
   folhaProLabore12Considerada: number;
+  /** Composição do FS12 (remunerações, FGTS e CPP patronal). */
+  composicaoFS12: { remuneracoes: number; fgts: number; cppPatronal: number };
+  /** Situação de limite e sublimite medida pela RBA/RBAA (art. 12). */
+  situacaoLimites: SituacaoLimites;
+  /** Apuração do DAS pelas regras dos arts. 21, 22 e 24. */
+  apuracao: ApuracaoDAS;
+  /** Valor do DAS por tributo (já com teto de ISS e segregação aplicados). */
+  dasPorTributo: PorTributo;
+  /** ICMS/ISS devidos fora do DAS (apuração estadual/municipal). */
+  porFora: TributosPorFora;
+  /** RBA do ano-calendário em curso, incluindo o mês de apuração. */
+  rba: number;
   inssFolhaFuncionarios: number;
   inssDoSocio: number;
   inssPorSocio: number[];
@@ -436,44 +609,124 @@ export interface InputsCalculo {
   folhaPagamento: number;
   folhaProLabore12: number;
   fatorRAuto: boolean;
+  /** Sublimite de ICMS/ISS vigente na UF: 3.600.000 (padrão) ou 1.800.000. */
+  sublimite?: number;
+  /** Receita bruta acumulada no ano-calendário ANTERIOR (RBAA), quando conhecida. */
+  rbaa?: number | null;
+  /** Alíquota de ISS do município, para quando o ISS sai do DAS (fração). */
+  aliquotaIssMunicipal?: number;
+  /** Alíquota média de ICMS do estado, para quando o ICMS sai do DAS (fração). */
+  aliquotaIcmsEstadual?: number;
+  /** Incluir FGTS/CPP na base do Fator "r" (art. 26, § 1º). Padrão: true. */
+  incluirEncargosFatorR?: boolean;
 }
 
 export function calcularTudo(inputs: InputsCalculo): ResultadoCalculo {
+  const sublimite = inputs.sublimite ?? SUBLIMITE_PADRAO;
   const mesesAtividade = calcularMesesAtividade(inputs.dataInicio, inputs.mesReferencia);
   const rbt12 = inputs.faturamento12Meses.reduce((a, b) => a + b, 0);
   const rbt12Proporcional = calcularRBT12Proporcional(rbt12, mesesAtividade);
-  const rbt12Considerado = rbt12Proporcional;
-  const faturamentoMedioMensal = mesesAtividade > 0 ? rbt12Considerado / mesesAtividade : 0;
+  // Art. 22: a RBT12 do mês de abertura é RPA × 12 e, até o 12º mês, é a média dos
+  // meses ANTERIORES × 12 (não a soma dividida pelos meses incluindo o próprio PA).
+  const mesesDesdeAbertura = calcularMesesAtividadeReal(inputs.dataInicio, inputs.mesReferencia);
+  const rbt12Considerado = calcularRBT12Oficial(
+    inputs.faturamento12Meses,
+    inputs.faturamentoMes,
+    mesesDesdeAbertura
+  );
+  const faturamentoMedioMensal = rbt12Considerado / 12;
+
+  // Art. 12 / Perguntas e Respostas 4.3: o gatilho de limite e sublimite é a RBA do
+  // ano-calendário em curso (incluindo o mês) ou a RBAA, nunca a RBT12.
+  const serie = montarSerieMensal(
+    inputs.faturamento12Meses,
+    inputs.faturamentoMes,
+    inputs.mesReferencia
+  );
+  const situacaoLimites = avaliarLimites(
+    serie,
+    inputs.mesReferencia,
+    sublimite,
+    inputs.rbaa ?? null
+  );
 
   const faixaEnquadrada = identificarFaixa(rbt12Considerado, inputs.anexo);
-  const aliquotaEfetiva = faixaEnquadrada
-    ? calcularAliquotaEfetiva(rbt12Considerado, faixaEnquadrada)
-    : 0;
-  const dasBruto = calcularDASBruto(aliquotaEfetiva, inputs.faturamentoMes);
-  const reparticao = faixaEnquadrada
-    ? calcularReparticao(dasBruto, faixaEnquadrada)
-    : { irpj: 0, csll: 0, cofins: 0, pis: 0, cpp: 0, icms: 0, iss: 0, ipi: 0, total: 0 };
 
-  const { dasAjustado, deducaoPisCofins, deducaoIcmsIss } = calcularDASAjustado(
-    dasBruto,
-    reparticao,
-    inputs.retencaoPisCofins,
-    inputs.substituicaoIcmsIss
+  // Apuração sem retenções: serve de referência para medir as deduções.
+  const apuracaoBruta = apurarDAS({
+    anexo: inputs.anexo,
+    rbt12: rbt12Considerado,
+    rpa: inputs.faturamentoMes,
+    rba: situacaoLimites.rba,
+    sublimite,
+    icmsIssForaDoDAS: situacaoLimites.icmsIssForaDoDAS,
+  });
+  const apuracao = apurarDAS({
+    anexo: inputs.anexo,
+    rbt12: rbt12Considerado,
+    rpa: inputs.faturamentoMes,
+    rba: situacaoLimites.rba,
+    sublimite,
+    icmsIssForaDoDAS: situacaoLimites.icmsIssForaDoDAS,
+    pisCofinsRetido: inputs.retencaoPisCofins,
+    issRetidoSubstituido: inputs.substituicaoIcmsIss,
+    icmsSubstituido: inputs.substituicaoIcmsIss,
+  });
+
+  const aliquotaEfetiva = apuracaoBruta.aliquotaEfetivaMedia;
+  const dasBruto = apuracaoBruta.total;
+  const b = apuracaoBruta.porTributo;
+  const reparticao: ReparticaoTributos = {
+    irpj: b.irpj,
+    csll: b.csll,
+    cofins: b.cofins,
+    pis: b.pis,
+    cpp: b.cpp,
+    icms: b.icms,
+    iss: b.iss,
+    ipi: b.ipi,
+    total: apuracaoBruta.total,
+  };
+
+  const deducaoPisCofins = inputs.retencaoPisCofins ? b.pis + b.cofins : 0;
+  const deducaoIcmsIss = inputs.substituicaoIcmsIss ? b.icms + b.iss : 0;
+  const dasAjustado = apuracao.total;
+
+  // ICMS/ISS que saíram do DAS continuam devidos ao estado/município.
+  const porFora = tributosPorFora(
+    inputs.faturamentoMes,
+    situacaoLimites,
+    inputs.aliquotaIssMunicipal ?? 0,
+    inputs.aliquotaIcmsEstadual ?? 0,
+    {
+      issRetidoSubstituido: inputs.substituicaoIcmsIss,
+      icmsSubstituido: inputs.substituicaoIcmsIss,
+    }
   );
 
   const resProLabore = calcularProLaboreSocios(inputs.socios, inputs.pagaProLabore, inputs.anexo);
 
+  const comEncargos = inputs.incluirEncargosFatorR !== false;
+  const baseFatorR = calcularBaseFatorRComEncargos(
+    resProLabore.prolaboreTotal,
+    inputs.pagaProLabore,
+    inputs.folhaPagamento,
+    inputs.temFuncionarios,
+    mesesAtividade,
+    inputs.anexo
+  );
   const folhaProLabore12Considerada = inputs.fatorRAuto
-    ? calcularBaseFatorRAuto(
-        resProLabore.prolaboreTotal,
-        inputs.pagaProLabore,
-        inputs.folhaPagamento,
-        inputs.temFuncionarios,
-        mesesAtividade
-      )
+    ? comEncargos
+      ? baseFatorR.fs12
+      : baseFatorR.remuneracoes
     : inputs.folhaProLabore12;
+  const composicaoFS12 = inputs.fatorRAuto
+    ? comEncargos
+      ? { remuneracoes: baseFatorR.remuneracoes, fgts: baseFatorR.fgts, cppPatronal: baseFatorR.cppPatronal }
+      : { remuneracoes: baseFatorR.remuneracoes, fgts: 0, cppPatronal: 0 }
+    : { remuneracoes: inputs.folhaProLabore12, fgts: 0, cppPatronal: 0 };
 
-  const { fatorR, enquadramento: enquadramentoFatorR } = calcularFatorR(
+  const { fatorR, fatorRBruto, enquadramento: enquadramentoFatorR } = calcularFatorR(
     folhaProLabore12Considerada,
     rbt12Considerado
   );
@@ -492,6 +745,7 @@ export function calcularTudo(inputs: InputsCalculo): ResultadoCalculo {
 
   const totalTributosEncargos =
     dasAjustado +
+    porFora.total +
     resProLabore.cppPatronal +
     resFuncionarios.totalEncargos;
 
@@ -512,8 +766,15 @@ export function calcularTudo(inputs: InputsCalculo): ResultadoCalculo {
     deducaoIcmsIss,
     dasAjustado,
     fatorR,
+    fatorRBruto,
     enquadramentoFatorR,
     folhaProLabore12Considerada,
+    composicaoFS12,
+    situacaoLimites,
+    apuracao,
+    dasPorTributo: apuracao.porTributo,
+    porFora,
+    rba: situacaoLimites.rba,
     inssFolhaFuncionarios,
     inssDoSocio: resProLabore.inssTotal,
     inssPorSocio: resProLabore.inssPorSocio,
@@ -523,7 +784,7 @@ export function calcularTudo(inputs: InputsCalculo): ResultadoCalculo {
     prolaboreTotal: resProLabore.prolaboreTotal,
     cppPatronalProLabore: resProLabore.cppPatronal,
     prolaboreLiquido: resProLabore.liquidoTotal,
-    alertaLimite: verificarLimites(rbt12Considerado),
+    alertaLimite: alertaDaSituacao(situacaoLimites),
     fgts: resFuncionarios.fgts,
     cppPatronalFolha: resFuncionarios.cppPatronal,
     ratOutrasEntidades: resFuncionarios.ratOutrasEntidades,

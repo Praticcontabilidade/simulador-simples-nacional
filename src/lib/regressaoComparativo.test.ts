@@ -38,8 +38,20 @@ describe("regressao — Simples Nacional com R$ 300.000/mes no Anexo III", () =>
   });
 
   it("mantem o Fator R e o enquadramento", () => {
-    expect(sn.fatorR).toBeCloseTo(0.13333333333333333, 10);
+    // FS12 agora inclui o FGTS (art. 26, § 1º): (10.000 + 30.000) × 12 = 480.000
+    // + 8% × 30.000 × 12 = 28.800 → 508.800 / 3.600.000 = 0,14133, truncado em 0,14
+    // (o PGDAS-D trunca o Fator "r" em 2 casas sem arredondar).
+    expect(sn.fatorR).toBeCloseTo(0.14, 10);
+    expect(sn.fatorRBruto).toBeCloseTo(508_800 / 3_600_000, 10);
+    expect(sn.folhaProLabore12Considerada).toBeCloseTo(508_800, 2);
     expect(sn.enquadramentoFatorR).toBe("Anexo V (Fator R < 28%)");
+  });
+
+  it("aplica o teto de 5% do ISS redistribuindo o excedente aos federais", () => {
+    // ISS efetivo seria 17,51% × 33,5% = 5,86585% → travado em 5%.
+    expect(sn.reparticao.iss).toBeCloseTo(300_000 * 0.05, 2);
+    // O total do DAS não muda: o excedente vai para os tributos federais.
+    expect(sn.reparticao.total).toBeCloseTo(52_530, 2);
   });
 
   it("mantem encargos e custo total", () => {

@@ -76,7 +76,7 @@ export function SecaoProjecao({ state, update }: Props) {
   }, [projecao]);
 
   return (
-    <Section number={10} title="Projeção Anual (próximos 12 meses)">
+    <Section number={11} title="Projeção Anual (próximos 12 meses)">
       <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
         <label className="text-sm font-medium text-gray-700 sm:w-64 shrink-0 flex items-center gap-1.5">
           <TrendingUp size={15} className="text-blue-700" />

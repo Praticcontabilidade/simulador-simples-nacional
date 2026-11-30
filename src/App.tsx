@@ -21,6 +21,8 @@ import { SecaoLucroPresumido } from "./components/SecaoLucroPresumido";
 import { SecaoLucroReal } from "./components/SecaoLucroReal";
 import { SecaoComparativo } from "./components/SecaoComparativo";
 import { SecaoCreditos } from "./components/SecaoCreditos";
+import { SecaoSublimite } from "./components/SecaoSublimite";
+import { SecaoIntegraContador } from "./components/SecaoIntegraContador";
 import { ChipAliquotasIVA } from "./components/ChipAliquotasIVA";
 import { AlertaLimites } from "./components/AlertaLimites";
 import { ModalSalvar } from "./components/ModalSalvar";
@@ -417,7 +419,7 @@ export default function App() {
         </div>
 
         {/* Alerta de limites do Simples */}
-        <AlertaLimites alerta={resultado.alertaLimite} rbt12Considerado={resultado.rbt12Considerado} />
+        <AlertaLimites alerta={resultado.alertaLimite} rba={resultado.rba} />
 
         <ChipAliquotasIVA
           parametros={reforma.parametros}
@@ -452,8 +454,15 @@ export default function App() {
         />
         <SecaoFuncionarios state={state} resultado={resultado} update={update} />
         <SecaoFatorR state={state} resultado={resultado} update={update} numero={8} />
-        <SecaoResumo resultado={resultado} faturamentoMes={state.faturamentoMes} numero={9} />
+        <SecaoSublimite state={state} resultado={resultado} update={update} numero={9} />
+        <SecaoResumo resultado={resultado} faturamentoMes={state.faturamentoMes} numero={10} />
         <SecaoProjecao state={state} update={update} />
+        <SecaoIntegraContador
+          resultado={resultado}
+          aplicarImportacao={aplicarImportacao}
+          numero={12}
+          onMensagem={mostrarToast}
+        />
 
         {/* Lucro Presumido */}
         <div className="mt-6 mb-2">

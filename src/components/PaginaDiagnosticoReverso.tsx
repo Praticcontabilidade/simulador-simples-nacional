@@ -135,7 +135,7 @@ export function PaginaDiagnosticoReverso({ state, resultado, update, onSalvar, o
             {resultado.alertaLimite && (
               <AlertaLimites
                 alerta={resultado.alertaLimite}
-                rbt12Considerado={resultado.rbt12Estimado ?? 0}
+                rba={resultado.rbt12Estimado ?? 0}
               />
             )}
 

@@ -34,7 +34,18 @@ export interface EstadoReforma {
 }
 
 export interface EstadoCompleto {
-  simState: SimuladorState & { nomeEmpresa: string };
+  /**
+   * Simulações salvas antes da criação de um campo não o têm no JSON do
+   * localStorage, por isso os campos novos entram como opcionais. Ao carregar,
+   * `carregarEstado` completa o que falta com os padrões.
+   */
+  simState: Omit<SimuladorState,
+    "sublimite" | "rbaa" | "aliquotaIssMunicipal" | "aliquotaIcmsEstadual" | "incluirEncargosFatorR"
+  > & { nomeEmpresa: string } & Partial<
+    Pick<SimuladorState,
+      "sublimite" | "rbaa" | "aliquotaIssMunicipal" | "aliquotaIcmsEstadual" | "incluirEncargosFatorR"
+    >
+  >;
   stateLP: StateLP;
   /** Opcional: registros anteriores ao módulo do Lucro Real não possuem o campo. */
   stateLR?: StateLR;

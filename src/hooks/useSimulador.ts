@@ -23,6 +23,16 @@ export interface SimuladorState {
   folhaProLabore12: number;
   fatorRAuto: boolean;
   crescimentoPctMensal: number;
+  /** Sublimite de ICMS/ISS vigente na UF: 3.600.000 ou 1.800.000. */
+  sublimite: number;
+  /** Receita bruta acumulada no ano-calendário anterior (RBAA). */
+  rbaa: number | null;
+  /** Alíquota de ISS do município (fração), usada quando o ISS sai do DAS. */
+  aliquotaIssMunicipal: number;
+  /** Alíquota média de ICMS do estado (fração), usada quando o ICMS sai do DAS. */
+  aliquotaIcmsEstadual: number;
+  /** Incluir FGTS e CPP na base do Fator "r" (art. 26, § 1º). */
+  incluirEncargosFatorR: boolean;
 }
 
 const initialState: SimuladorState = {
@@ -42,6 +52,13 @@ const initialState: SimuladorState = {
   folhaProLabore12: 0,
   fatorRAuto: true,
   crescimentoPctMensal: 0,
+  sublimite: 3_600_000,
+  rbaa: null,
+  // Sem informação do município, o ISS "por fora" entra em zero para não inventar
+  // custo; a Seção do sublimite avisa quando o valor precisa ser preenchido.
+  aliquotaIssMunicipal: 0,
+  aliquotaIcmsEstadual: 0,
+  incluirEncargosFatorR: true,
 };
 
 export function useSimulador() {

@@ -4,10 +4,15 @@ import { LIMITE_SIMPLES, type AlertaLimite } from "../lib/calculos";
 
 interface Props {
   alerta: AlertaLimite;
-  rbt12Considerado: number;
+  /**
+   * Receita bruta acumulada no ano-calendário em curso, incluindo o mês. É o
+   * parâmetro de limite e sublimite (art. 12 da Res. CGSN 140/2018 e nota 1 do
+   * item 4.3 das Perguntas e Respostas) — não a RBT12, que só define a faixa.
+   */
+  rba: number;
 }
 
-export function AlertaLimites({ alerta, rbt12Considerado }: Props) {
+export function AlertaLimites({ alerta, rba }: Props) {
   if (alerta.nivel === "ok") return null;
 
   const cores = {
@@ -30,7 +35,7 @@ export function AlertaLimites({ alerta, rbt12Considerado }: Props) {
       </div>
       <div className="mt-2">
         <div className="flex justify-between text-xs text-gray-500 mb-1">
-          <span>RBT12: {fmt(rbt12Considerado)}</span>
+          <span>Receita acumulada no ano (RBA): {fmt(rba)}</span>
           <span>Limite: {fmt(LIMITE_SIMPLES)} ({(alerta.percentualLimite * 100).toFixed(1)}%)</span>
         </div>
         <div className="w-full bg-gray-200 rounded-full h-2">

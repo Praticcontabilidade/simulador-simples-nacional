@@ -33,6 +33,47 @@ Use o endereço **Network** exibido pelo Vite (ex: `http://192.168.1.100:5173/`)
 
 O servidor está configurado com `host: true` no `vite.config.ts`, o que permite conexões externas automaticamente.
 
+## Integra Contador (Serpro/RFB)
+
+O simulador importa os dados reais da declaração PGDAS-D do cliente e confere o
+próprio cálculo contra o da Receita Federal — seção **"Integra Contador — dados
+reais e conferência"**.
+
+A API do Serpro exige mTLS com certificado e-CNPJ A1 e OAuth2, que o navegador não
+faz. Quem fala com a API é a ponte do projeto **Integra Contador**, que grava um
+"Pacote Simulador" (JSON):
+
+```bash
+# no projeto Integra Contador
+python ponte_simulador.py exportar --cnpj 00.000.000/0000-00
+python ponte_simulador.py servir          # 127.0.0.1:8765
+```
+
+No simulador: *Buscar pacotes* (lê a ponte local) ou *Abrir pacote (.json)*.
+Nenhum certificado, senha ou token passa pelo navegador.
+
+Documentação: `docs/11_simulador_sn.md` no projeto Integra Contador.
+
+## Fidelidade ao PGDAS-D
+
+O motor de cálculo em `src/lib/calculosOficiais.ts` segue a Resolução CGSN nº
+140/2018 e o Manual do PGDAS-D, inclusive nos pontos em que a tabela dos anexos
+sozinha engana:
+
+- teto de 5% do ISS com redistribuição do excedente aos federais (art. 21, III, "a");
+- na 6ª faixa com o sublimite não excedido, o ICMS/ISS é calculado pela fórmula da
+  5ª faixa e **somado** à alíquota da 6ª (art. 21, III, "b");
+- segregação da receita do mês em P1/P2/P3 quando a RBA passa do sublimite ou do
+  limite (art. 24);
+- limite e sublimite medidos pela RBA/RBAA, não pela RBT12 (art. 12);
+- Fator "r" truncado em 2 casas, sem arredondar (Manual, item 8.2.1);
+- FS12 com FGTS e CPP recolhidos (art. 26, § 1º);
+- RBT12 de início de atividade pela média dos meses anteriores × 12 (art. 22, § 3º).
+
+Os testes em `src/lib/calculosOficiais.test.ts` reproduzem o Exemplo 8 do manual
+oficial centavo a centavo. Detalhes e o antes/depois de cada ponto:
+`docs/12_calculo_simples_nacional.md` no projeto Integra Contador.
+
 ## Rodar os testes
 
 ```bash
