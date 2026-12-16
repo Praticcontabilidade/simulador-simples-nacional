@@ -22,7 +22,9 @@ import type { PorTributo, Tributo } from "./calculosOficiais";
 /** Versão do schema do pacote que este simulador entende. */
 export const PACOTE_VERSAO_SUPORTADA = 1;
 
-export const PONTE_URL_PADRAO = "http://127.0.0.1:8765";
+/** Dentro do sistema da Pratic (servidor com login) os pacotes vêm do próprio endereço; fora dele, da ponte local. */
+export const NO_SERVIDOR = import.meta.env.VITE_NO_SERVIDOR === "1";
+export const PONTE_URL_PADRAO = NO_SERVIDOR ? "" : "http://127.0.0.1:8765";
 
 export interface PacoteEntradas {
   nomeEmpresa: string;
@@ -389,17 +391,24 @@ export async function lerPacoteDeArquivo(arquivo: File): Promise<PacoteSimulador
   return validarPacote(bruto);
 }
 
-async function buscarJson(url: string, timeoutMs = 4000): Promise<unknown> {
+async function buscarJson(url: string, timeoutMs = NO_SERVIDOR ? 20000 : 4000): Promise<unknown> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const r = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+    if (r.status === 401 && NO_SERVIDOR) {
+      throw new ErroPacote("Sua sessão expirou. Entre de novo no sistema e volte ao simulador.");
+    }
+    if (r.status === 404 && NO_SERVIDOR) {
+      throw new ErroPacote("Ainda não há pacote dessa empresa no sistema.");
+    }
     if (!r.ok) {
       throw new ErroPacote(`A ponte respondeu ${r.status} em ${url}.`);
     }
     return await r.json();
   } catch (e) {
     if (e instanceof ErroPacote) throw e;
+    if (NO_SERVIDOR) throw new ErroPacote("O sistema não respondeu. Confira a internet e tente de novo.");
     throw new ErroPacote(
       `Não foi possível falar com a ponte em ${url}. Rode 'python ponte_simulador.py servir' na máquina do escritório.`
     );

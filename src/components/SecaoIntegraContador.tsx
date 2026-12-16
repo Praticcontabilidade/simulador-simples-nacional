@@ -21,6 +21,7 @@ import {
   lerPacoteDeArquivo,
   listarPacotesDaPonte,
   PONTE_URL_PADRAO,
+  NO_SERVIDOR,
   type PacoteSimulador,
   type ResumoPacote,
 } from "../lib/integraContador";
@@ -86,7 +87,7 @@ export function SecaoIntegraContador({ resultado, aplicarImportacao, numero, onM
       const l = await listarPacotesDaPonte(ponte);
       setLista(l);
       if (l.length === 0) {
-        setErro("A ponte respondeu, mas não há nenhum pacote gerado ainda. Rode 'python ponte_simulador.py exportar'.");
+        setErro(NO_SERVIDOR ? "Ainda não há nenhum pacote no sistema." : "A ponte respondeu, mas não há nenhum pacote gerado ainda. Rode 'python ponte_simulador.py exportar'.");
       }
     } catch (err) {
       const msg = err instanceof ErroPacote ? err.message : "Falha ao falar com a ponte.";
@@ -125,9 +126,9 @@ export function SecaoIntegraContador({ resultado, aplicarImportacao, numero, onM
       <div className="flex items-start gap-2 text-xs text-gray-500 bg-gray-50 rounded px-3 py-2">
         <Info size={14} className="shrink-0 mt-0.5" />
         <span>
-          A API do Serpro exige certificado e-CNPJ e não pode ser chamada pelo navegador. A
-          ponte local do projeto Integra Contador busca a declaração do cliente e grava um
-          pacote JSON — nenhum certificado, senha ou token passa por esta tela.
+          {NO_SERVIDOR
+            ? "Os pacotes com os dados reais da declaração vêm do sistema da Pratic (mesmo login do monitor). Nenhum certificado, senha ou token passa por esta tela."
+            : "A API do Serpro exige certificado e-CNPJ e não pode ser chamada pelo navegador. A ponte local do projeto Integra Contador busca a declaração do cliente e grava um pacote JSON — nenhum certificado, senha ou token passa por esta tela."}
         </span>
       </div>
 
@@ -139,7 +140,7 @@ export function SecaoIntegraContador({ resultado, aplicarImportacao, numero, onM
         </label>
 
         <div className="flex items-end gap-2">
-          <div>
+          {!NO_SERVIDOR && <div>
             <label className="block text-xs text-gray-500 mb-1">Ponte local</label>
             <input
               type="text"
@@ -147,7 +148,7 @@ export function SecaoIntegraContador({ resultado, aplicarImportacao, numero, onM
               onChange={(e) => setPonte(e.target.value.trim())}
               className="border border-gray-300 rounded px-2 py-1.5 text-sm w-56 font-mono"
             />
-          </div>
+          </div>}
           <button
             onClick={handleListar}
             disabled={carregando}
@@ -159,10 +160,10 @@ export function SecaoIntegraContador({ resultado, aplicarImportacao, numero, onM
         </div>
       </div>
 
-      <div className="text-xs text-gray-400 font-mono px-1">
+      {!NO_SERVIDOR && <div className="text-xs text-gray-400 font-mono px-1">
         python ponte_simulador.py exportar --cnpj 00.000.000/0000-00 &nbsp;·&nbsp; python
         ponte_simulador.py servir
-      </div>
+      </div>}
 
       {erro && (
         <div className="flex items-start gap-2 text-sm bg-red-50 border border-red-200 rounded px-3 py-2 text-red-800">

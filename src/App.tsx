@@ -1,3 +1,4 @@
+import { NO_SERVIDOR } from "./lib/integraContador";
 import { useState, useCallback, useRef, type ChangeEvent } from "react";
 import { Save, History, Building2, FileUp, Presentation, Search, Scale, Calculator } from "lucide-react";
 import { useSimulador, type SimuladorState } from "./hooks/useSimulador";
@@ -315,6 +316,9 @@ export default function App() {
         <div className="bg-blue-900 text-white rounded-xl px-6 py-4 mb-4 shadow">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
+              {NO_SERVIDOR && (
+                <a href="/" className="inline-block text-blue-300 hover:text-white text-xs mb-1">← Monitor fiscal</a>
+              )}
               <h1 className="text-xl font-bold tracking-tight">Simulador de Tributação</h1>
               <p className="text-blue-300 text-sm mt-0.5">Simples Nacional × Lucro Presumido × Lucro Real</p>
             </div>
